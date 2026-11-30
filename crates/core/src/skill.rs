@@ -142,6 +142,109 @@ pub fn template_body(name: &str) -> String {
     )
 }
 
+/// 마크다운 파일 하나를 SKILL.md로 바꿔요. 머리말이 없거나 name·description이 비면 채워 넣어요.
+/// name은 머리말 → 파일 이름 → 첫 제목 순서로, description은 머리말 → 첫 문단 → 제목 순서로 정해요.
+/// 머리말을 읽을 수 없으면 원본 그대로 두고(편집기에서 고치게) 파일 이름만 이름 후보로 써요.
+/// 돌려주는 값: (폴더 이름 후보, SKILL.md 내용)
+pub fn from_markdown(raw: &str, file_stem: &str) -> (String, String) {
+    let p = parse(raw);
+    let heading = first_heading(&p.body);
+    let stem = slugify(file_stem);
+    let name = if is_valid_name(&p.name) {
+        p.name.clone()
+    } else if stem != "skill" {
+        stem
+    } else {
+        heading.as_deref().map(slugify).unwrap_or_else(|| "skill".into())
+    };
+    if p.fm_error.is_some() {
+        return (name, raw.to_string());
+    }
+    if is_valid_name(&p.name) && !p.description.trim().is_empty() {
+        return (name, raw.to_string());
+    }
+    let description = if !p.description.trim().is_empty() {
+        p.description.clone()
+    } else {
+        first_paragraph(&p.body)
+            .or(heading)
+            .unwrap_or_else(|| tr!("{name} 스킬", "{name} skill"))
+    };
+    let out = with_fields(raw, &name, &description, None).unwrap_or_else(|_| compose(&name, &description, &p.body));
+    (name, out)
+}
+
+fn first_heading(body: &str) -> Option<String> {
+    let mut in_code = false;
+    for l in body.lines() {
+        let t = l.trim();
+        if t.starts_with("```") || t.starts_with("~~~") {
+            in_code = !in_code;
+            continue;
+        }
+        if !in_code && t.starts_with('#') {
+            let h = t.trim_start_matches('#').trim();
+            if !h.is_empty() {
+                return Some(clean_inline(h));
+            }
+        }
+    }
+    None
+}
+
+/// 제목·목록·코드 블록이 아닌 첫 문단을 한 줄로 이어 붙여요 (설명은 200자까지).
+fn first_paragraph(body: &str) -> Option<String> {
+    let mut in_code = false;
+    let mut para: Vec<&str> = Vec::new();
+    for l in body.lines() {
+        let t = l.trim();
+        if t.starts_with("```") || t.starts_with("~~~") {
+            in_code = !in_code;
+            if !para.is_empty() {
+                break;
+            }
+            continue;
+        }
+        if in_code {
+            continue;
+        }
+        let block = t.is_empty() || t.starts_with('#') || t.starts_with('|') || t.starts_with("---") || t.starts_with("<!--");
+        if block {
+            if !para.is_empty() {
+                break;
+            }
+            continue;
+        }
+        para.push(t.trim_start_matches(['>', '-', '*', '+']).trim());
+    }
+    let text = clean_inline(&para.join(" "));
+    if text.is_empty() {
+        return None;
+    }
+    let mut out: String = text.chars().take(200).collect();
+    if text.chars().count() > 200 {
+        out = out.trim_end().to_string() + "…";
+    }
+    Some(out)
+}
+
+/// 강조·코드 표시와 `<…>` 태그(설명에 XML 태그는 못 써요)를 지워요.
+fn clean_inline(s: &str) -> String {
+    let mut out = String::new();
+    let mut in_tag = false;
+    for c in s.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            '*' | '`' => {}
+            _ if !in_tag => out.push(c),
+            _ => {}
+        }
+    }
+    let s = out;
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// 문자열을 스킬 이름 규칙(영어 소문자·숫자·하이픈, 64자)에 맞게 바꿔요.
 pub fn slugify(s: &str) -> String {
     let mut out = String::new();
@@ -242,5 +345,41 @@ mod tests {
         assert!(!is_valid_name("a--b"));
         assert!(!is_valid_name("-a"));
         assert!(!is_valid_name(&"a".repeat(65)));
+    }
+
+    #[test]
+    fn markdown_without_frontmatter_becomes_skill() {
+        let (name, out) = from_markdown("# Code Review\n\n변경된 코드를 **꼼꼼히** 검토해요.\n둘째 줄.\n\n## 방법\n- 하나\n", "Code Review");
+        assert_eq!(name, "code-review");
+        let p = parse(&out);
+        assert_eq!(p.name, "code-review");
+        assert_eq!(p.description, "변경된 코드를 꼼꼼히 검토해요. 둘째 줄.");
+        assert!(p.body.contains("## 방법"));
+    }
+
+    #[test]
+    fn markdown_name_falls_back_to_heading_then_skill() {
+        let (name, out) = from_markdown("# PDF Tools\n", "한글 이름");
+        assert_eq!(name, "pdf-tools");
+        assert_eq!(parse(&out).description, "PDF Tools");
+        let (name, out) = from_markdown("```\ncode\n```\n", "메모");
+        assert_eq!(name, "skill");
+        assert!(!parse(&out).description.is_empty());
+    }
+
+    #[test]
+    fn markdown_with_complete_frontmatter_is_kept() {
+        let (name, out) = from_markdown(SAMPLE, "whatever");
+        assert_eq!(name, "pdf-tools");
+        assert_eq!(out, SAMPLE);
+    }
+
+    #[test]
+    fn markdown_with_partial_frontmatter_is_filled() {
+        let (name, out) = from_markdown("---\nlicense: MIT\n---\n\n설명 문단 <b>태그</b>\n", "my-notes");
+        assert_eq!(name, "my-notes");
+        let p = parse(&out);
+        assert_eq!((p.name.as_str(), p.description.as_str()), ("my-notes", "설명 문단 태그"));
+        assert!(out.contains("license: MIT"));
     }
 }
