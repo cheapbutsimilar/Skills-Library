@@ -40,7 +40,7 @@ Once installed, the app keeps itself up to date on both platforms. Installers ar
 - **Diff before you choose** — when an installed copy was *changed in place* or *both sides changed*, open **Compare** to see a
   file-by-file, line-by-line diff between the library original and the installed copy, then import or overwrite from the same view.
 - **Import from GitHub** — paste a repository or folder URL (`https://github.com/owner/repo` or `…/tree/branch/path`).
-  Every folder with a `SKILL.md` is downloaded, validated and added to the library. Folders, ZIP and `.skill` files work too —
+  Every folder with a `SKILL.md` is downloaded, validated and added to the library. Folders, ZIP and `.skill` files work too, and so does a single `.md` file (missing frontmatter is filled in from the file name and first paragraph) —
   even by drag and drop. On first launch, skills that are already installed are copied into the library (originals untouched).
 - **Share with a code** — pick some skills or the whole library and press **Share**: you get a 7-character code like `AB3K9MZ`
   and a link. On another computer, paste either one into **Import** and the same skills land in that library — validation and

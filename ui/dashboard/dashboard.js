@@ -106,7 +106,7 @@
     }
   }
   function staticText() {
-    $drop.innerHTML = `<div class="drop-box"><b>${t('여기에 놓으면 라이브러리로 가져와요')}</b><small>${t('스킬 폴더 · ZIP · .skill · SKILL.md')}</small></div>`;
+    $drop.innerHTML = `<div class="drop-box"><b>${t('여기에 놓으면 라이브러리로 가져와요')}</b><small>${t('스킬 폴더 · ZIP · .skill · .md')}</small></div>`;
   }
 
   // ───────────────────────── 타이틀바·사이드바 ─────────────────────────
@@ -302,14 +302,14 @@
   }
 
   const importButtons = () =>
-    btn('importFolder', t('폴더에서'), { icon: 'folder' }) + btn('importZip', t('ZIP에서'), { icon: 'zip' }) + btn('importLink', t('링크·코드에서'), { icon: 'link' });
+    btn('importFolder', t('폴더에서'), { icon: 'folder' }) + btn('importFile', t('파일에서'), { icon: 'file', title: t('ZIP · .skill · .md 파일 — .md 하나만 있어도 스킬이 돼요') }) + btn('importLink', t('링크·코드에서'), { icon: 'link' });
 
   function pageLibrary() {
     const list = filtered();
     const tags = [...new Set(S.snap.skills.flatMap(s => s.tags))].sort();
     const total = S.snap.skills.length;
     const body = !total
-      ? `<div class="card"><div class="empty"><b>${t('아직 스킬이 없어요')}</b>${t('새로 만들거나, 폴더·ZIP·링크에서 가져오거나, 설치 위치에 있는 스킬을 가져와 보세요.')}<br/>${t('스킬 폴더나 ZIP을 이 창에 끌어다 놓아도 돼요.')}
+      ? `<div class="card"><div class="empty"><b>${t('아직 스킬이 없어요')}</b>${t('새로 만들거나, 폴더·파일(ZIP·.md)·링크에서 가져오거나, 설치 위치에 있는 스킬을 가져와 보세요.')}<br/>${t('스킬 폴더나 ZIP, .md 파일을 이 창에 끌어다 놓아도 돼요.')}
           <div class="btns">${btn('createOpen', t('새 스킬'), { cls: 'primary', icon: 'plus' })}${importButtons()}</div></div></div>`
       : list.length ? `<div class="grid-cards">${list.map(skillCard).join('')}</div>`
         : `<div class="card"><div class="empty"><b>${t('찾는 스킬이 없어요')}</b>${t('검색어나 필터를 바꿔 보세요.')}</div></div>`;
@@ -324,7 +324,7 @@
       </div>
       ${tags.length ? `<div class="chips toolbar">${tags.map(x => `<button class="chip ${S.tag === x ? 'on' : ''}" data-act="tagFilter" data-arg="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}` : ''}
       ${body}
-      ${total ? `<div class="spacer"></div><div class="tip-line">${I.info}<span>${t('스킬 폴더·ZIP·.skill 파일을 창에 끌어다 놓으면 바로 가져와요. 라이브러리 폴더: <span class="mono">{dir}</span>', { dir: esc(S.snap.libraryDir) })}</span></div>` : ''}
+      ${total ? `<div class="spacer"></div><div class="tip-line">${I.info}<span>${t('스킬 폴더·ZIP·.skill·.md 파일을 창에 끌어다 놓으면 바로 가져와요. 라이브러리 폴더: <span class="mono">{dir}</span>', { dir: esc(S.snap.libraryDir) })}</span></div>` : ''}
     </div>`;
   }
 
@@ -1141,7 +1141,7 @@
       if (r) { take(r); render(); toast(r.errors.length ? r.errors[0] : t('{n}곳을 업데이트했어요', { n: r.done }), r.errors.length > 0); }
     },
     importFolder: () => importPick('folder'),
-    importZip: () => importPick('zip'),
+    importFile: () => importPick('file'),
     importLink: () => importAny(),
     importGithub: () => importAny(),
     shareOpen: () => openShare(),

@@ -461,7 +461,23 @@ pub async fn set_lang(app: AppHandle, lang: String) -> Res<Snapshot> {
     Ok(emit_snapshot(&app))
 }
 
-/// 폴더·ZIP·SKILL.md 경로들을 라이브러리로 가져와요 (대화상자·끌어다 놓기 공통).
+fn is_markdown(p: &Path) -> bool {
+    p.extension().map(|e| e.to_string_lossy().to_lowercase()).is_some_and(|e| e == "md" || e == "markdown")
+}
+
+/// .md 파일 하나를 `tmp/<이름>/SKILL.md`로 옮겨 적어 스킬 폴더로 만들어요.
+fn markdown_root(p: &Path, tmp: &Path) -> Result<PathBuf, String> {
+    let raw = std::fs::read(p).map_err(|e| tr!("파일을 읽지 못했어요 — {e}", "Could not read the file — {e}"))?;
+    let raw = String::from_utf8(raw).map_err(|_| tr!("UTF-8 텍스트 파일이 아니에요", "Not a UTF-8 text file"))?;
+    let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let (name, md) = skill::from_markdown(&raw, &stem);
+    let dir = tmp.join(&name);
+    std::fs::create_dir_all(&dir).map_err(|e| tr!("폴더를 만들지 못했어요 — {e}", "Could not create the folder — {e}"))?;
+    std::fs::write(dir.join(skill::SKILL_FILE), md).map_err(|e| tr!("SKILL.md를 쓰지 못했어요 — {e}", "Could not write SKILL.md — {e}"))?;
+    Ok(dir)
+}
+
+/// 폴더·ZIP·.md 파일 경로들을 라이브러리로 가져와요 (대화상자·끌어다 놓기 공통).
 pub fn import_paths_inner(app: &AppHandle, paths: &[PathBuf]) -> ImportResult {
     let st = app.state::<AppState>();
     let lib = st.library();
@@ -476,6 +492,9 @@ pub fn import_paths_inner(app: &AppHandle, paths: &[PathBuf]) -> ImportResult {
             zipio::extract(p, &tmp).map(|r| (r, Some(tmp)))
         } else if p.is_file() && label.eq_ignore_ascii_case("SKILL.md") {
             Ok((p.parent().map(|d| vec![d.to_path_buf()]).unwrap_or_default(), None))
+        } else if p.is_file() && is_markdown(p) {
+            let tmp = st.paths.tmp.join(format!("md-{}", fsutil::now_ms()));
+            markdown_root(p, &tmp).map(|r| (vec![r], Some(tmp)))
         } else if p.is_dir() {
             let r = zipio::find_skill_roots(p, 2);
             if r.is_empty() {
@@ -484,7 +503,7 @@ pub fn import_paths_inner(app: &AppHandle, paths: &[PathBuf]) -> ImportResult {
                 Ok((r, None))
             }
         } else {
-            Err(tr!("폴더, ZIP, .skill, SKILL.md만 가져올 수 있어요", "Only folders, ZIP, .skill and SKILL.md can be imported"))
+            Err(tr!("폴더, ZIP, .skill, .md 파일만 가져올 수 있어요", "Only folders, ZIP, .skill and .md files can be imported"))
         };
         match roots {
             Ok((roots, tmp)) => {
@@ -504,8 +523,14 @@ pub fn import_paths_inner(app: &AppHandle, paths: &[PathBuf]) -> ImportResult {
 #[tauri::command]
 pub async fn import_pick(app: AppHandle, kind: String) -> Res<Option<ImportResult>> {
     let d = app.dialog().file().set_title(tr!("스킬 가져오기", "Import skills"));
-    let picked: Option<Vec<PathBuf>> = if kind == "zip" {
-        d.add_filter(tr!("스킬 ZIP", "Skill ZIP"), &["zip", "skill"])
+    let filter = match kind.as_str() {
+        "zip" => Some((tr!("스킬 ZIP", "Skill ZIP"), &["zip", "skill"][..])),
+        "md" => Some((tr!("마크다운 파일", "Markdown file"), &["md", "markdown"][..])),
+        "file" => Some((tr!("스킬 파일 (ZIP · .skill · .md)", "Skill files (ZIP · .skill · .md)"), &["zip", "skill", "md", "markdown"][..])),
+        _ => None,
+    };
+    let picked: Option<Vec<PathBuf>> = if let Some((label, exts)) = filter {
+        d.add_filter(label, exts)
             .blocking_pick_files()
             .map(|v| v.into_iter().filter_map(|f| f.into_path().ok()).collect())
     } else {
