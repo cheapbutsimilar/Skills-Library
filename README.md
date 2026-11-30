@@ -5,11 +5,11 @@
 A desktop app that keeps all your **agent skills in one place** — for Claude, Claude Code, Codex, Gemini CLI, Grok Build, Antigravity, Cursor and Windsurf.
 Keep the originals in a library, install them wherever you need them, and every edit flows to the installed copies.
 
-![Demo: pick a skill, install it to every agent at once, edit it and watch all copies sync](docs/screenshots/demo.gif)
+![Demo: import a skill from a GitHub URL, install it to every agent at once, compare an edited copy and share the library with a 7-character code](docs/screenshots/demo.gif)
 
 ## Download
 
-**[⬇ Download the latest release](https://github.com/cheapbutsimilar/skills-Library/releases/latest)** — supported on **Windows 10/11 (x64)** and **macOS 11 Big Sur or later (Apple Silicon and Intel)**.
+**[⬇ Download the latest release](https://github.com/cheapbutsimilar/Skills-Library/releases/latest)** — supported on **Windows 10/11 (x64)** and **macOS 11 Big Sur or later (Apple Silicon and Intel)**.
 
 | Platform | File | Install |
 |---|---|---|
@@ -60,8 +60,10 @@ Once installed, the app keeps itself up to date on both platforms. Installers ar
 | ![Library](docs/screenshots/library.png) | ![Diff](docs/screenshots/diff.png) |
 | **Install to every agent** | **Import from a link or code** |
 | ![Install](docs/screenshots/skill-install.png) | ![Import](docs/screenshots/github-import.png) |
-| **Edit a skill** | **Locations** |
-| ![Edit](docs/screenshots/skill-edit.png) | ![Locations](docs/screenshots/targets.png) |
+| **Share with a 7-character code** | **Edit a skill** |
+| ![Share](docs/screenshots/share.png) | ![Edit](docs/screenshots/skill-edit.png) |
+| **Locations** | **Overview** |
+| ![Locations](docs/screenshots/targets.png) | ![Overview](docs/screenshots/overview.png) |
 
 ## Install locations
 
@@ -119,7 +121,7 @@ npm run screenshots    # docs/screenshots/*.png (English) and docs/screenshots/k
 ```
 
 ```bash
-npm run demo           # docs/screenshots/demo.gif (25 fps, needs ffmpeg)
+npm run demo           # docs/screenshots/demo.gif · demo-ko.gif (25 fps, needs ffmpeg; with gifsicle the GIF is ~3× smaller)
 ```
 
 ```bash

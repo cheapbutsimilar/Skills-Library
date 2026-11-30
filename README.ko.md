@@ -5,11 +5,11 @@
 Claude · Claude Code · Codex · Gemini CLI · Grok Build · Antigravity · Cursor · Windsurf **스킬을 한곳에서 관리하는 데스크톱 앱**이에요.
 스킬 원본은 라이브러리에 두고, 필요한 곳에 설치하고, 고치면 설치된 곳에도 바로 반영해요.
 
-![데모: 스킬을 골라 모든 에이전트에 한 번에 설치하고, 고치면 설치본이 모두 동기화돼요](docs/screenshots/demo-ko.gif)
+![데모: GitHub 주소로 스킬을 가져와 모든 에이전트에 한 번에 설치하고, 바뀐 설치본을 비교해 덮어쓴 뒤 7자리 코드로 공유해요](docs/screenshots/demo-ko.gif)
 
 ## 내려받기
 
-**[⬇ 최신 버전 내려받기](https://github.com/cheapbutsimilar/skills-Library/releases/latest)** — **Windows 10/11 (x64)**, **macOS 11 Big Sur 이상 (Apple Silicon·Intel)**을 지원해요.
+**[⬇ 최신 버전 내려받기](https://github.com/cheapbutsimilar/Skills-Library/releases/latest)** — **Windows 10/11 (x64)**, **macOS 11 Big Sur 이상 (Apple Silicon·Intel)**을 지원해요.
 
 | 플랫폼 | 파일 | 설치 |
 |---|---|---|
@@ -60,8 +60,10 @@ Claude · Claude Code · Codex · Gemini CLI · Grok Build · Antigravity · Cur
 | ![라이브러리](docs/screenshots/ko/library.png) | ![차이 비교](docs/screenshots/ko/diff.png) |
 | **모든 에이전트에 설치** | **링크·코드로 가져오기** |
 | ![설치](docs/screenshots/ko/skill-install.png) | ![가져오기](docs/screenshots/ko/github-import.png) |
-| **스킬 편집** | **테마** |
-| ![편집](docs/screenshots/ko/skill-edit.png) | ![테마](docs/screenshots/ko/look.png) |
+| **7자리 코드로 공유** | **스킬 편집** |
+| ![공유](docs/screenshots/ko/share.png) | ![편집](docs/screenshots/ko/skill-edit.png) |
+| **테마** | **설치 위치** |
+| ![테마](docs/screenshots/ko/look.png) | ![설치 위치](docs/screenshots/ko/targets.png) |
 
 ## 설치 위치
 
@@ -119,7 +121,7 @@ npm run screenshots    # docs/screenshots/*.png (영어), docs/screenshots/ko/*.
 ```
 
 ```bash
-npm run demo           # docs/screenshots/demo.gif · demo-ko.gif (25fps, ffmpeg 필요)
+npm run demo           # docs/screenshots/demo.gif · demo-ko.gif (25fps, ffmpeg 필요 · gifsicle이 있으면 더 작아져요)
 ```
 
 ```bash

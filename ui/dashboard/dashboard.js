@@ -15,7 +15,7 @@
   const $toast = document.getElementById('toast');
   const $drop = document.getElementById('drop');
 
-  const REPO_URL = 'https://github.com/cheapbutsimilar/skills-Library';
+  const REPO_URL = 'https://github.com/cheapbutsimilar/Skills-Library';
   const SPONSOR_URL = 'https://github.com/sponsors/cheapbutsimilar';
 
   const S = {

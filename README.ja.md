@@ -5,11 +5,11 @@
 Claude・Claude Code・Codex・Gemini CLI・Grok Build・Antigravity・Cursor・Windsurf の**エージェントスキルを一か所で管理するデスクトップアプリ**です。
 スキルの原本をライブラリに置き、必要な場所へインストールし、編集するとインストール先にもすぐ反映されます。
 
-![デモ：スキルを選んで全エージェントに一括インストールし、編集するとすべてのコピーが同期される](docs/screenshots/demo.gif)
+![デモ：GitHub の URL からスキルを取り込み、全エージェントに一括インストールし、変更されたコピーを比較して上書きし、7文字コードで共有する](docs/screenshots/demo.gif)
 
 ## ダウンロード
 
-**[⬇ 最新版をダウンロード](https://github.com/cheapbutsimilar/skills-Library/releases/latest)** — **Windows 10/11（x64）** と **macOS 11 Big Sur 以降（Apple Silicon・Intel）** に対応しています。
+**[⬇ 最新版をダウンロード](https://github.com/cheapbutsimilar/Skills-Library/releases/latest)** — **Windows 10/11（x64）** と **macOS 11 Big Sur 以降（Apple Silicon・Intel）** に対応しています。
 
 | プラットフォーム | ファイル | インストール |
 |---|---|---|
@@ -59,8 +59,10 @@ Claude・Claude Code・Codex・Gemini CLI・Grok Build・Antigravity・Cursor・
 | ![ライブラリ](docs/screenshots/library.png) | ![差分](docs/screenshots/diff.png) |
 | **全エージェントにインストール** | **リンク・コードから取り込み** |
 | ![インストール](docs/screenshots/skill-install.png) | ![取り込み](docs/screenshots/github-import.png) |
-| **スキルの編集** | **テーマ** |
-| ![編集](docs/screenshots/skill-edit.png) | ![テーマ](docs/screenshots/look.png) |
+| **7文字コードで共有** | **スキルの編集** |
+| ![共有](docs/screenshots/share.png) | ![編集](docs/screenshots/skill-edit.png) |
+| **テーマ** | **インストール先** |
+| ![テーマ](docs/screenshots/look.png) | ![インストール先](docs/screenshots/targets.png) |
 
 ## インストール先
 
