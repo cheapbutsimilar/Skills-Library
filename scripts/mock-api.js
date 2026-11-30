@@ -132,6 +132,12 @@
     put('codex', 'commit-message', lib['commit-message'].files);
     copies['claude-code']['code-review-ko'] = { files: clone(lib['code-review-ko'].files), updated: lib['code-review-ko'].updated };
     man['claude-code']['code-review-ko'] = hash(lib['code-review-ko'].files);
+    // 차이 비교 장면용: Claude Code에 설치된 commit-message만 손으로 고쳐 둔 상태
+    put('claude-code', 'commit-message', lib['commit-message'].files);
+    const cm = copies['claude-code']['commit-message'].files;
+    cm['SKILL.md'] = cm['SKILL.md'].trimEnd() + '\n' + L('- 팀 규칙(team-rules.md)을 먼저 읽어요.\n', '- Read the team rules (team-rules.md) first.\n');
+    cm['team-rules.md'] = L('# 팀 규칙\n\n- 제목 끝에 이슈 번호(#123)를 붙여요.\n', '# Team rules\n\n- End the subject with the issue number (#123).\n');
+    copies['claude-code']['commit-message'].updated = now - 5 * H;
   }
   if (qs.get('empty')) { for (const t in copies) copies[t] = {}; for (const t in man) man[t] = {}; }
 
@@ -476,7 +482,7 @@
         let slug = base; let i = 2;
         while (lib[slug]) slug = `${base}-${i++}`;
         lib[slug] = { tags: ['github'], favorite: false, updated: Date.now(), files: {
-          'SKILL.md': md(slug, L(`${m[1]}/${m[2]}에서 가져온 스킬이에요. 미리보기에서는 가짜 내용이 들어와요.`, `Imported from ${m[1]}/${m[2]}. The preview fills in placeholder content.`), `# ${slug}\n`),
+          'SKILL.md': md(slug, L(`${m[1]}/${m[2]}에서 가져왔어요.`, `Imported from ${m[1]}/${m[2]}.`), `# ${slug}\n`),
           'LICENSE.txt': 'MIT',
         } };
         slugs.push(slug);
@@ -492,9 +498,14 @@
     import_paths: () => handlers.import_pick(),
     share_upload: ({ slugs }) => new Promise(resolve => setTimeout(() => {
       const picked = (slugs && slugs.length ? slugs : Object.keys(lib));
-      const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+      // ?sharecode=AB3K9MZ 를 주면 그 코드로 고정돼요 (README 스크린샷·데모 GIF 재현용)
+      const fixed = (qs0.get('sharecode') || '').trim();
       let code = '';
-      for (let i = 0; i < 7; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      if (/^[A-Za-z0-9]{7}$/.test(fixed)) code = fixed.toUpperCase();
+      else {
+        const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+        for (let i = 0; i < 7; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      }
       resolve({ code, url: `https://skills-library-share.sakugarchive.workers.dev/bundles/${code}`, expiresInDays: 30, bytes: 3600 * picked.length, count: picked.length });
     }, 700)),
     import_share: ({ input }) => new Promise((resolve, reject) => setTimeout(() => {
