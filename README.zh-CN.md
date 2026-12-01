@@ -5,11 +5,11 @@
 一款把 Claude、Claude Code、Codex、Gemini CLI、Grok Build、Antigravity、Cursor、Windsurf 的**智能体技能（Skills）集中管理的桌面应用**。
 把技能原件放在资料库里，按需安装到各处；修改后，已安装的副本会立即同步。
 
-![演示：选择一个技能，一键安装到所有智能体，编辑后所有副本自动同步](docs/screenshots/demo.gif)
+![演示：从 GitHub 地址导入技能，一键安装到所有智能体，比较被修改的副本并覆盖，再用 7 位代码分享](docs/screenshots/demo.gif)
 
 ## 下载
 
-**[⬇ 下载最新版本](https://github.com/cheapbutsimilar/skills-Library/releases/latest)** — 支持 **Windows 10/11（x64）** 和 **macOS 11 Big Sur 及以上（Apple Silicon 与 Intel）**。
+**[⬇ 下载最新版本](https://github.com/cheapbutsimilar/Skills-Library/releases/latest)** — 支持 **Windows 10/11（x64）** 和 **macOS 11 Big Sur 及以上（Apple Silicon 与 Intel）**。
 
 | 平台 | 文件 | 安装方式 |
 |---|---|---|
@@ -58,8 +58,10 @@
 | ![资料库](docs/screenshots/library.png) | ![差异](docs/screenshots/diff.png) |
 | **安装到所有智能体** | **从链接或代码导入** |
 | ![安装](docs/screenshots/skill-install.png) | ![导入](docs/screenshots/github-import.png) |
-| **编辑技能** | **主题** |
-| ![编辑](docs/screenshots/skill-edit.png) | ![主题](docs/screenshots/look.png) |
+| **用 7 位代码分享** | **编辑技能** |
+| ![分享](docs/screenshots/share.png) | ![编辑](docs/screenshots/skill-edit.png) |
+| **主题** | **安装位置** |
+| ![主题](docs/screenshots/look.png) | ![安装位置](docs/screenshots/targets.png) |
 
 ## 安装位置
 
