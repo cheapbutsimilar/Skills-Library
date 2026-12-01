@@ -453,6 +453,46 @@ pub async fn install_all(app: AppHandle, st: State<'_, AppState>, slug: String) 
     Ok(InstallAllResult { done, errors, snapshot: emit_snapshot(&app) })
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryInstallResult {
+    target: String,
+    target_name: String,
+    /// 이번에 새로 설치하거나 업데이트한 스킬
+    installed: Vec<String>,
+    /// 이미 라이브러리와 같아서 건너뛴 스킬 수
+    up_to_date: usize,
+    /// 설치 위치에서 따로 바뀌어서 그대로 둔 스킬
+    skipped: Vec<String>,
+    errors: Vec<String>,
+    snapshot: Snapshot,
+}
+
+/// 설치 위치(에이전트 폴더) 하나에 라이브러리의 스킬을 전부 설치·업데이트해요.
+/// 이미 최신인 스킬은 건너뛰고, 설치 위치에서 따로 고친 스킬은 그대로 둬요.
+#[tauri::command]
+pub async fn install_library(app: AppHandle, st: State<'_, AppState>, target: String) -> Res<LibraryInstallResult> {
+    let (target_name, r) = st.with_ops(|ctx, targets, _| {
+        let found = find_target(targets, &target)?;
+        if !found.target.enabled {
+            return Err(tr!(
+                "꺼진 설치 위치예요 — 설치 위치에서 먼저 켜 주세요",
+                "This location is off — turn it on first"
+            ));
+        }
+        Ok((found.target.name.clone(), ops::install_library(ctx, &found)))
+    })?;
+    Ok(LibraryInstallResult {
+        target,
+        target_name,
+        installed: r.installed,
+        up_to_date: r.up_to_date,
+        skipped: r.skipped,
+        errors: r.errors,
+        snapshot: emit_snapshot(&app),
+    })
+}
+
 /// 화면 언어가 정해지거나 바뀌면 불러요. 앱 메시지·트레이 메뉴도 그 언어로 바꿔요.
 #[tauri::command]
 pub async fn set_lang(app: AppHandle, lang: String) -> Res<Snapshot> {

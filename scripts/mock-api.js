@@ -472,6 +472,21 @@
       }
       return { done, errors: [], snapshot: changed() };
     },
+    install_library: ({ target: tid }) => {
+      const tg = settings.targets.find(x => x.id === tid);
+      if (!tg) throw L('그 설치 위치를 찾지 못했어요', 'Could not find that install location');
+      if (!tg.enabled) throw L('꺼진 설치 위치예요 — 설치 위치에서 먼저 켜 주세요', 'This location is off — turn it on first');
+      const snap = snapshot();
+      const installed = [], skipped = [];
+      let upToDate = 0;
+      for (const sk of snap.skills) {
+        const st = sk.installs[tid];
+        if (st === 'notInstalled' || st === 'libraryNewer') { install(sk.slug, tid); installed.push(sk.slug); }
+        else if (st === 'synced') upToDate++;
+        else skipped.push(sk.slug);
+      }
+      return { target: tid, targetName: tg.name, installed, upToDate, skipped, errors: [], snapshot: changed() };
+    },
     import_github: ({ url }) => new Promise((resolve, reject) => setTimeout(() => {
       const m = /^(?:https?:\/\/)?(?:www\.)?(?:github\.com\/)?([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/(?:tree|blob)\/[^/]+\/?(.*))?\/?$/.exec((url || '').trim());
       if (!m) return reject(L('github.com 주소만 가져올 수 있어요', 'Only github.com URLs are supported'));

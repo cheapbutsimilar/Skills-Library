@@ -35,6 +35,8 @@ Once installed, the app keeps itself up to date on both platforms. Installers ar
 - **Library** — collect skills (folders containing a `SKILL.md`) and organize them with search, tags and favorites.
 - **Install everywhere** — install, update or remove a skill for Claude Code, Codex, Gemini CLI, Grok Build, Antigravity,
   Cursor, Windsurf and any project folder — one location at a time, or **all enabled agents in one click**.
+  It goes the other way too: pick **one location and install the whole library** with **Install everything to an agent**
+  (or the **Install n** button on an agent's card). It fills in what is missing or out of date and leaves copies you edited in place alone.
 - **Sync** — content hashes are recorded at install time, so the app knows whether the library or the installed copy changed.
   With auto sync on (the default), edits in the library spread to every installed copy right away. Copies edited in place are left alone.
 - **Diff before you choose** — when an installed copy was *changed in place* or *both sides changed*, open **Compare** to see a

@@ -118,6 +118,7 @@ pub fn run() {
             commands::import_share,
             commands::diff,
             commands::install_all,
+            commands::install_library,
             commands::set_lang,
             commands::export_zip,
             commands::target_add_project,
