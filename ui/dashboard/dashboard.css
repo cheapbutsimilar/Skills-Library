@@ -428,6 +428,8 @@ div.warn .ic, div.err .ic { margin-top: 2px; }
 .share-btns { display: flex; gap: 8px; }
 .share-url { max-width: 100%; text-align: center; }
 .share-list { display: grid; gap: 3px; max-height: 240px; overflow: auto; padding: 8px 10px; background: var(--bg-input); border: 1px solid var(--line); border-radius: 10px; }
+/* 설치 위치 고르기: 기본 대상 여덟 곳이 스크롤 없이 들어가게 조금 더 높여요. */
+.modal .share-list.picks { max-height: 304px; }
 .modal .share-list label.chk { padding: 3px 2px; border-radius: 6px; }
 .modal .share-list label.chk:hover { background: var(--bg-hover); color: var(--text); }
 

@@ -141,6 +141,36 @@ pub fn install_everywhere(ctx: &mut Ctx, slug: &str, targets: &[Resolved]) -> (V
     (done, errors)
 }
 
+/// 한 설치 위치에 라이브러리의 모든 스킬을 한 번에 설치한 결과.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct LibraryInstall {
+    /// 이번에 새로 설치하거나 업데이트한 스킬
+    pub installed: Vec<String>,
+    /// 이미 라이브러리와 같아서 건너뛴 스킬 수
+    pub up_to_date: usize,
+    /// 설치 위치에서 따로 바뀌어서 그대로 둔 스킬 (가져오기·덮어쓰기를 골라야 해요)
+    pub skipped: Vec<String>,
+    pub errors: Vec<String>,
+}
+
+/// 한 설치 위치에 라이브러리의 스킬을 전부 설치해요. 설치 안 됐거나 업데이트가 있는 것만 하고,
+/// 따로 고친 설치본(확인 필요)은 건드리지 않아요. (스킬 하나를 모든 곳에 설치하는 `install_everywhere`의 반대)
+pub fn install_library(ctx: &mut Ctx, r: &Resolved) -> LibraryInstall {
+    let mut out = LibraryInstall::default();
+    for slug in ctx.lib.slugs() {
+        match current_status(ctx, &slug, r) {
+            Ok(Status::NotInstalled) | Ok(Status::LibraryNewer) => match install(ctx, &slug, r) {
+                Ok(()) => out.installed.push(slug),
+                Err(e) => out.errors.push(e),
+            },
+            Ok(Status::Synced) => out.up_to_date += 1,
+            Ok(_) => out.skipped.push(slug),
+            Err(e) => out.errors.push(e),
+        }
+    }
+    out
+}
+
 /// 라이브러리에서 이름이 바뀌었을 때: 예전 이름으로 설치된 곳을 새 이름으로 바꿔요.
 pub fn follow_rename(ctx: &mut Ctx, old: &str, new: &str, targets: &[Resolved]) -> Vec<String> {
     let mut errors = Vec::new();
@@ -330,6 +360,49 @@ mod tests {
         assert!(!w.env.home.join(".claude/skills/alpha").exists());
         assert!(w.env.home.join(".claude/skills/beta").is_dir());
         assert_eq!(w.st("beta", 0), Status::Synced);
+    }
+
+    #[test]
+    fn install_library_fills_a_location() {
+        let mut w = world();
+        w.lib.create("beta", "베타 스킬이에요. 베타가 필요할 때 써요.").unwrap();
+        let cc = w.targets[0].clone();
+        install(&mut w.ctx(), "alpha", &cc).unwrap();
+
+        let r = install_library(&mut w.ctx(), &cc);
+        assert!(r.errors.is_empty(), "{:?}", r.errors);
+        assert_eq!(r.installed, vec!["beta".to_string()]);
+        assert_eq!(r.up_to_date, 1);
+        assert!(r.skipped.is_empty());
+        assert_eq!(w.st("alpha", 0), Status::Synced);
+        assert_eq!(w.st("beta", 0), Status::Synced);
+        assert!(w.env.home.join(".claude/skills/beta/SKILL.md").is_file());
+
+        // 한 번 더 하면 설치할 게 없어요.
+        let again = install_library(&mut w.ctx(), &cc);
+        assert!(again.installed.is_empty());
+        assert_eq!(again.up_to_date, 2);
+    }
+
+    #[test]
+    fn install_library_updates_newer_and_leaves_edits() {
+        let mut w = world();
+        w.lib.create("beta", "베타 스킬이에요. 베타가 필요할 때 써요.").unwrap();
+        let cc = w.targets[0].clone();
+        install(&mut w.ctx(), "alpha", &cc).unwrap();
+        install(&mut w.ctx(), "beta", &cc).unwrap();
+        // beta는 설치 위치에서 누가 고쳤고, alpha는 라이브러리가 더 새로워요.
+        std::fs::write(w.env.home.join(".claude/skills/beta/local.md"), "mine").unwrap();
+        w.lib.write_file("alpha", "notes.md", "new").unwrap();
+
+        let r = install_library(&mut w.ctx(), &cc);
+        assert!(r.errors.is_empty(), "{:?}", r.errors);
+        assert_eq!(r.installed, vec!["alpha".to_string()]);
+        assert_eq!(r.up_to_date, 0);
+        assert_eq!(r.skipped, vec!["beta".to_string()]);
+        assert_eq!(w.st("alpha", 0), Status::Synced);
+        assert_eq!(w.st("beta", 0), Status::TargetModified);
+        assert!(w.env.home.join(".claude/skills/beta/local.md").is_file(), "따로 고친 설치본은 그대로 둬요");
     }
 
     #[test]

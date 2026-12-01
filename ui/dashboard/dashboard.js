@@ -25,7 +25,7 @@
     draft: null, issues: null, file: null,
     q: '', tag: null, filter: 'all',
     creating: null, rec: false, modal: null, tagInput: '',
-    diff: null, share: null, lastKey: '', lang: 'ko',
+    diff: null, share: null, bulk: null, lastKey: '', lang: 'ko',
   };
 
   // ───────────────────────── 공통 조각 ─────────────────────────
@@ -57,6 +57,15 @@
     return `<span class="tag ${d.cls}">${d.label}</span>`;
   };
   const isAttn = st => st === 'targetModified' || st === 'conflict' || st === 'foreign';
+
+  // 라이브러리 전체를 설치 위치 하나에 설치할 때의 숫자 (설치 안 됨 / 업데이트 있음 / 따로 바뀜)
+  function bulkStats(tid) {
+    const list = S.snap.skills;
+    const missing = list.filter(s => !s.installs[tid] || s.installs[tid] === 'notInstalled').length;
+    const updates = list.filter(s => s.installs[tid] === 'libraryNewer').length;
+    const attention = list.filter(s => isAttn(s.installs[tid])).length;
+    return { total: list.length, missing, updates, attention, pending: missing + updates, installed: list.length - missing };
+  }
 
   // 기본 설치 위치 이름은 언어에 따라 바뀌어요 (Codex 예전 위치).
   const tName = tg => (tg.builtin ? t(tg.name) : tg.name);
@@ -304,6 +313,11 @@
   const importButtons = () =>
     btn('importFolder', t('폴더에서'), { icon: 'folder' }) + btn('importZip', t('ZIP에서'), { icon: 'zip' }) + btn('importLink', t('링크·코드에서'), { icon: 'link' });
 
+  /** 라이브러리 전체를 에이전트(설치 위치) 하나에 한 번에 설치하는 버튼. */
+  const bulkBtn = () => (S.snap.skills.length && enabledTargets().length)
+    ? btn('bulkOpen', t('에이전트에 전체 설치'), { icon: 'download' })
+    : '';
+
   function pageLibrary() {
     const list = filtered();
     const tags = [...new Set(S.snap.skills.flatMap(s => s.tags))].sort();
@@ -441,6 +455,17 @@
   }
 
   // ───────────────────────── 설치 위치 ─────────────────────────
+  /** 이 설치 위치에 라이브러리 스킬을 다 설치했는지 한 줄로 보여주고, 남은 것을 한 번에 설치해요. */
+  function bulkBar(tg) {
+    if (!tg.enabled) return '';
+    const b = bulkStats(tg.id);
+    if (!b.total) return '';
+    const parts = [t('라이브러리 {total}개 중 {n}개 설치됨', { total: b.total, n: b.installed })];
+    if (b.attention) parts.push(t('{n}개는 따로 바뀌어 그대로 둬요', { n: b.attention }));
+    return `<div class="toolbar"><span class="note">${parts.join(' · ')}</span><span class="gap"></span>
+      ${btn('bulkRun', b.pending ? t('{n}개 설치', { n: b.pending }) : t('모두 설치됨'), { cls: b.pending ? 'sm primary' : 'sm', icon: 'download', arg: tg.id, disabled: !b.pending })}</div>`;
+  }
+
   function targetCard(tg) {
     const head = `<div class="t-head">${agentBadge(tg.agent, 'lg')}<div class="nmw"><div class="nm">${esc(tName(tg))}</div><div class="path" title="${esc(tg.fullPath)}">${esc(tg.path)}</div></div>
       ${btn('openPath', '', { cls: 'sm icon ghost', icon: 'folder', arg: tg.fullPath, title: t('폴더 열기') })}
@@ -462,7 +487,7 @@
           <td>${k.inLibrary ? stTag(k.status) : `<span class="tag">${t('라이브러리에 없음')}</span>`}${k.errors ? ` <span class="tag crit">${t('오류')}</span>` : ''}</td>
           <td><div class="acts">${acts}</div></td></tr>`;
       }).join('')}</tbody></table>`;
-    return `<div class="card">${head}<div class="spacer"></div>${body}</div>`;
+    return `<div class="card">${head}<div class="spacer"></div>${bulkBar(tg)}${body}</div>`;
   }
 
   function pageTargets() {
@@ -470,7 +495,7 @@
     const m = p => `<span class="mono">${p}</span>`;
     return `<div class="page">
       <div class="page-head"><div class="t"><h1>${t('설치 위치')}</h1><p>${t('에이전트가 스킬을 읽어 가는 폴더예요. 라이브러리의 스킬을 여기에 복사해서 설치해요.')}</p></div>
-        <div class="actions">${ext ? btn('importAll', t('밖에 있는 스킬 {n}개 가져오기', { n: ext }), { icon: 'download' }) : ''}${btn('addProject', t('프로젝트 추가'), { cls: 'primary', icon: 'plus' })}</div></div>
+        <div class="actions">${ext ? btn('importAll', t('밖에 있는 스킬 {n}개 가져오기', { n: ext }), { icon: 'download' }) : ''}${bulkBtn()}${btn('addProject', t('프로젝트 추가'), { cls: 'primary', icon: 'plus' })}</div></div>
       ${S.snap.targets.map(targetCard).join('')}
       <div class="card"><div class="t-head">${agentBadge('claude-app', 'lg')}<div class="nmw"><div class="nm">${t('Claude 앱')}</div><div class="path">${t('claude.ai · Claude 데스크톱')}</div></div>
         ${btn('openClaudeApp', t('Claude 설정 열기'), { cls: 'sm', icon: 'link' })}</div>
@@ -795,7 +820,7 @@
     renderModal();
     m.resolve(result);
   }
-  function renderModal() { $modal.innerHTML = S.modal ? modalHtml() : S.diff ? diffHtml() : S.share ? shareHtml() : ''; }
+  function renderModal() { $modal.innerHTML = S.modal ? modalHtml() : S.diff ? diffHtml() : S.share ? shareHtml() : S.bulk ? bulkHtml() : ''; }
 
   // ───────────────────────── 그리기 ─────────────────────────
   function page() {
@@ -1058,6 +1083,95 @@
     toast(ok ? t('복사했어요') : t('복사하지 못했어요 — 화면의 글자를 직접 선택해 복사해 주세요'), !ok);
   }
 
+  // ───────────────────────── 라이브러리 전체 설치 ─────────────────────────
+  /** 결과 한 줄: 설치·업데이트 / 이미 최신 / 그대로 둔 것 */
+  function bulkCounts(r) {
+    const parts = [];
+    if (r.installed.length) parts.push(t('{n}개 설치·업데이트', { n: r.installed.length }));
+    if (r.upToDate) parts.push(t('{n}개는 이미 최신', { n: r.upToDate }));
+    if (r.skipped.length) parts.push(t('{n}개는 그대로 둠', { n: r.skipped.length }));
+    return parts.length ? parts.join(' · ') : t('바뀐 게 없어요.');
+  }
+
+  function openBulk(tid) {
+    if (!S.snap.skills.length) { toast(t('설치할 스킬이 없어요 — 먼저 라이브러리에 스킬을 넣어 주세요'), true); return; }
+    const ts = enabledTargets();
+    if (!ts.length) { toast(t('켜진 설치 위치가 없어요. 설치 위치에서 켜 주세요.'), true); return; }
+    // 설치할 게 남은 곳을 먼저 골라 둬요 (없으면 첫 번째).
+    const first = ts.find(x => bulkStats(x.id).pending) || ts[0];
+    S.bulk = { target: tid && ts.some(x => x.id === tid) ? tid : first.id, busy: false, result: null };
+    renderModal();
+  }
+
+  function closeBulk() {
+    if (S.bulk && S.bulk.busy) return;
+    S.bulk = null;
+    renderModal();
+  }
+
+  async function bulkNow() {
+    const v = S.bulk;
+    if (!v || v.busy || !v.target) return;
+    const tid = v.target;
+    v.busy = true;
+    renderModal();
+    const r = await run(() => call('install_library', { target: tid }));
+    if (!S.bulk) return;
+    if (!r) { S.bulk.busy = false; renderModal(); return; }
+    take(r);
+    S.bulk = { target: tid, busy: false, result: r };
+    renderModal();
+    render();
+    toast(r.errors.length ? r.errors[0] : bulkCounts(r), r.errors.length > 0);
+  }
+
+  /** 설치 위치 카드의 ‘n개 설치’ — 그 자리에서 바로 설치하고 결과만 알려줘요. */
+  async function bulkRun(tid) {
+    const tg = targetBy(tid);
+    const r = await run(() => call('install_library', { target: tid }));
+    if (!r) return;
+    take(r);
+    render();
+    const name = tg ? tName(tg) : r.targetName;
+    toast(r.errors.length ? r.errors[0] : `${name} · ${bulkCounts(r)}`, r.errors.length > 0);
+  }
+
+  function bulkHtml() {
+    const v = S.bulk;
+    const r = v.result;
+    const wrap = inner => `<div class="modal-back" data-act="bulkBack"><div class="modal" role="dialog" aria-modal="true" aria-label="${esc(t('라이브러리 전체 설치'))}">${inner}</div></div>`;
+    if (r) {
+      const skipped = r.skipped.length
+        ? `<div class="warn">${I.info}<span>${t('{names} — 설치 위치에서 따로 바뀐 스킬이라 그대로 뒀어요. 개요의 할 일에서 가져오기나 덮어쓰기를 고르세요.', { names: r.skipped.map(x => `<span class="mono">${esc(x)}</span>`).join(', ') })}</span></div>`
+        : '';
+      const errors = r.errors.map(e => `<div class="err">${I.alert}<span>${esc(e)}</span></div>`).join('');
+      return wrap(`
+        <h3>${t('설치했어요')}</h3>
+        <p>${t('{name}에 라이브러리 스킬을 맞췄어요.', { name: esc(r.targetName) })}</p>
+        <div class="ok-line">${I.check}<span>${bulkCounts(r)}</span></div>
+        ${skipped || errors ? `<div class="issues">${skipped}${errors}</div>` : ''}
+        <div class="btns">${r.skipped.length ? btn('bulkTodo', t('할 일 보기'), { cls: 'ghost' }) : ''}<span class="gap"></span>${btn('bulkClose', t('닫기'), { cls: 'primary' })}</div>`);
+    }
+    const ts = enabledTargets();
+    const off = S.snap.targets.filter(x => !x.enabled).length;
+    const rows = ts.map(tg => {
+      const b = bulkStats(tg.id);
+      return `<label class="chk" data-act="bulkPick" data-arg="${esc(tg.id)}">
+        <input type="radio" name="bulk-target"${v.target === tg.id ? ' checked' : ''}/>
+        ${agentBadge(tg.agent)}<span>${esc(tName(tg))}</span><span class="gap"></span>
+        <span class="note">${b.pending ? t('{n}개 남음', { n: b.pending }) : t('모두 최신이에요')}</span></label>`;
+    }).join('');
+    const sel = ts.find(x => x.id === v.target) || ts[0];
+    const b = bulkStats(sel.id);
+    return wrap(`
+      <h3>${t('라이브러리 전체 설치')}</h3>
+      <p>${t('고른 설치 위치에 라이브러리의 스킬을 한 번에 설치해요. 이미 최신인 스킬은 건너뛰고, 설치 위치에서 따로 고친 스킬은 그대로 둬요.')}</p>
+      <div class="share-list picks">${rows}</div>
+      ${off ? `<div class="note">${t('꺼진 설치 위치 {n}곳은 목록에 없어요 — 쓰려면 설치 위치에서 먼저 켜 주세요.', { n: off })}</div>` : ''}
+      ${v.busy ? `<div class="note busy">${t('설치하는 중…')}</div>` : `<div class="note"><span class="mono">${esc(sel.path)}</span>${b.pending ? ' — ' + t('{n}개를 설치해요', { n: b.pending }) : ''}</div>`}
+      <div class="btns"><span class="gap"></span>${btn('bulkClose', t('취소'), { cls: 'ghost' })}${btn('bulkNow', b.pending ? t('{n}개 설치', { n: b.pending }) : t('모두 최신이에요'), { cls: 'primary', icon: 'download', disabled: v.busy || !b.pending, id: 'bulk-ok' })}</div>`);
+  }
+
   async function importAny(preset) {
     const examples = ['https://github.com/anthropics/skills', 'https://github.com/anthropics/skills/tree/main/skills/pdf'];
     const opts = {
@@ -1155,6 +1269,13 @@
     shareAgain: () => { const v = S.share; if (v) { S.share = { picked: v.picked, busy: false, result: null }; renderModal(); } },
     copyCode: () => copyShare('code'),
     copyLink: () => copyShare('link'),
+    bulkOpen: el => openBulk(el.dataset.arg),
+    bulkPick: el => { if (S.bulk && !S.bulk.busy) { S.bulk.target = el.dataset.arg; renderModal(); } },
+    bulkNow: () => bulkNow(),
+    bulkClose: () => closeBulk(),
+    bulkBack: (el, e) => { if (e.target === el) closeBulk(); },
+    bulkRun: el => bulkRun(el.dataset.arg),
+    bulkTodo: () => { S.bulk = null; renderModal(); goto('overview'); },
     exportZip: async el => {
       const p = await run(() => call('export_zip', { slug: el.dataset.arg }));
       if (p) {
@@ -1466,6 +1587,10 @@
       if (e.key === 'Escape') { e.preventDefault(); closeShare(); }
       return;
     }
+    if (S.bulk) {
+      if (e.key === 'Escape') { e.preventDefault(); closeBulk(); }
+      return;
+    }
     if (mod && e.key.toLowerCase() === 's') {
       e.preventDefault();
       if (S.file) saveFile(); else if (S.draft && S.draft.dirty) saveDraft();
@@ -1546,5 +1671,5 @@
   });
 
   // 미리보기·테스트용
-  window.__SL = { S, render, goto, openSkill, openCleanup, openDiff, importGithub: importAny, openShare, t };
+  window.__SL = { S, render, goto, openSkill, openCleanup, openDiff, importGithub: importAny, openShare, openBulk, t };
 })();
