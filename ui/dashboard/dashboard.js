@@ -26,6 +26,7 @@
     q: '', tag: null, filter: 'all',
     creating: null, rec: false, modal: null, tagInput: '',
     diff: null, share: null, bulk: null, lastKey: '', lang: 'ko',
+    health: null, healthBusy: false, healthAgain: false, hSort: 'cost', hDir: -1,
   };
 
   // ───────────────────────── 공통 조각 ─────────────────────────
@@ -153,6 +154,7 @@
       ${nav('overview', 'overview', t('개요'), todo, todo > 0)}
       ${nav('library', 'library', t('라이브러리'), c.skills)}
       ${nav('targets', 'targets', t('설치 위치'), c.external, c.external > 0)}
+      ${nav('health', 'pulse', t('스킬 건강'), S.health ? S.health.totals.dead : 0, true)}
       ${nav('look', 'look', t('테마'))}
       ${nav('alerts', 'bell', t('알림·단축키'))}
       ${nav('general', 'gear', t('일반'))}
@@ -234,7 +236,7 @@
     return `<div class="page">
       <div class="page-head"><div class="t"><h1>${t('개요')}</h1><p>${t('라이브러리와 설치 위치의 상태를 한눈에 봐요.')}</p></div>
         <div class="actions">${ext}${c.updates ? btn('syncAll', t('업데이트 {n}개 모두 적용', { n: c.updates }), { cls: 'primary', icon: 'sync' }) : ''}</div></div>
-      ${welcome}${cleanupBanner()}
+      ${healthBar()}${welcome}${cleanupBanner()}
       <div class="grid4">
         <div class="card kpi"><span class="k">${t('스킬')}</span><span class="v">${c.skills}</span><span class="s">${c.withErrors ? t('오류 있는 스킬 {n}개', { n: c.withErrors }) : t('모두 규칙에 맞아요')}</span></div>
         <div class="card kpi"><span class="k">${t('설치')}</span><span class="v">${c.installed}</span><span class="s">${t('설치 위치 {n}곳에', { n: c.targets })}</span></div>
@@ -288,6 +290,7 @@
       <div class="foot">${pips}<span class="gap"></span>
         ${s.tags.slice(0, 2).map(x => `<span class="tag">${esc(x)}</span>`).join('')}
         ${e ? `<span class="tag crit">${t('오류 {n}', { n: e })}</span>` : w ? `<span class="tag warn">${t('경고 {n}', { n: w })}</span>` : ''}
+        ${(healthOf(s.slug) || {}).verdict === 'dead' ? verdictTag(healthOf(s.slug), S.health.config.deadAfterDays) : ''}
         <span class="tag muted">${ago(s.updated)}</span></div>
     </button>`;
   }
@@ -448,7 +451,8 @@
     return `<div class="page">
       <button class="back" data-act="goto" data-arg="library">${I.back}${t('라이브러리')}</button>
       <div class="page-head"><div class="t"><h1 class="mono">${esc(s.slug)}</h1><p>${esc(s.description || t('설명이 없어요'))}</p></div>
-        <div class="actions">${btn('shareSkill', '', { cls: 'icon', icon: 'share', arg: s.slug, title: t('이 스킬 공유') })}${btn('openSkillDir', '', { cls: 'icon', icon: 'folder', arg: s.slug, title: t('폴더 열기') })}${btn('duplicate', '', { cls: 'icon', icon: 'copy', arg: s.slug, title: t('복제') })}${btn('deleteSkill', '', { cls: 'icon danger', icon: 'trash', arg: s.slug, title: t('라이브러리에서 지우기') })}${btn('exportZip', t('ZIP 내보내기'), { icon: 'zip', arg: s.slug })}</div></div>
+        <div class="actions">${btn('shareSkill', '', { cls: 'icon', icon: 'share', arg: s.slug, title: t('이 스킬 공유') })}${btn('openSkillDir', '', { cls: 'icon', icon: 'folder', arg: s.slug, title: t('폴더 열기') })}${btn('duplicate', '', { cls: 'icon', icon: 'copy', arg: s.slug, title: t('복제') })}${btn('archiveSkill', '', { cls: 'icon', icon: 'archive', arg: s.slug, title: t('보관 — 지우지 않고 보관함으로 옮겨요') })}${btn('deleteSkill', '', { cls: 'icon danger', icon: 'trash', arg: s.slug, title: t('라이브러리에서 지우기') })}${btn('exportZip', t('ZIP 내보내기'), { icon: 'zip', arg: s.slug })}</div></div>
+      ${healthLine(s.slug)}
       <div class="toolbar">${seg('tab', [['install', t('설치')], ['edit', t('편집') + (S.draft && S.draft.dirty ? ' •' : '')], ['files', t('파일 {n}', { n: s.files })]], S.tab)}</div>
       ${tab}
     </div>`;
@@ -617,6 +621,243 @@
         ${row('Skills Library', t('오픈 소스(MIT)예요. 버그 제보·제안은 GitHub에 남겨 주세요.'), btn('openRepo', 'GitHub', { cls: 'sm', icon: 'github' }) + btn('openSponsor', t('후원'), { cls: 'sm', icon: 'heart' }))}
       </div></div>
     </div>`;
+  }
+
+  // ───────────────────────── 스킬 건강 ─────────────────────────
+  // 고정비 = name + description이 매 세션 차지하는 토큰(추정). 발동 = 이 컴퓨터의 에이전트 로그에서 읽은 스킬 호출 횟수.
+  // 로그가 없으면 0이 아니라 "측정 안 됨"으로 보여줘요 (값이 null).
+  const tok = n => (n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n || 0));
+  const estTag = () => `<span class="tag est" title="${esc(t('토크나이저가 아니라 글자 종류별 가중치로 어림한 값이에요'))}">${t('추정')}</span>`;
+  const healthOf = slug => (S.health ? S.health.skills.find(x => x.slug === slug) : null);
+  const naCell = () => `<span class="na" title="${esc(t('측정 안 됨 — 0회와 달라요'))}">—</span>`;
+  const usesCell = n => (n == null ? naCell() : String(n));
+  const WHY = () => ({
+    noLogs: t('에이전트 로그를 찾지 못했어요'),
+    unreadable: t('에이전트 로그를 읽지 못했어요'),
+    agentNotMeasured: t('로그를 읽는 에이전트(Claude Code)에는 설치돼 있지 않아요'),
+    shortLogs: t('남아 있는 로그가 너무 짧아요'),
+  });
+  function verdictTag(x, days) {
+    switch (x.verdict) {
+      case 'active': return `<span class="tag ok">${t('쓰는 중')}</span>`;
+      case 'dead': return `<span class="tag crit" title="${esc(t('설치돼 있는데 {d}일 동안 한 번도 안 불렸어요', { d: days }))}">${t('{x}죽은 스킬', { x: '' })}</span>`; // {x}: 영어에서 머리글("Dead skills")과 태그("Dead")를 다르게 쓰려고 키를 나눴어요
+      case 'tooNew': return `<span class="tag muted" title="${esc(t('만들거나 설치한 지 {d}일이 안 돼서 아직 판단하지 않아요', { d: days }))}">${t('새 스킬 · 판단 전')}</span>`;
+      case 'unmeasured': return `<span class="tag muted" title="${esc(WHY()[x.unmeasured] || '')}">${t('측정 안 됨')}</span>`;
+      default: return `<span class="tag muted">${t('설치 안 됨')}</span>`;
+    }
+  }
+
+  async function loadHealth(quiet) {
+    if (S.healthBusy) { S.healthAgain = true; return; }
+    S.healthBusy = true;
+    if (!quiet) render();
+    let h = null;
+    try { h = await call('health_report'); } catch (e) { if (!quiet) toast(typeof e === 'string' ? e : (e && e.message) || String(e), true); }
+    S.healthBusy = false;
+    if (h) S.health = h;
+    render();
+    if (S.healthAgain) { S.healthAgain = false; loadHealth(true); }
+  }
+  // 스킬이나 설치 상태가 바뀌면 조용히 다시 계산해요.
+  const refreshHealth = debounce(() => loadHealth(true), 600);
+
+  /** 개요 맨 위 한 줄 요약. */
+  function healthBar() {
+    const h = S.health;
+    if (!h) return S.healthBusy ? `<div class="card hbar"><div class="tip-line">${I.pulse}<span>${t('스킬 건강을 계산하는 중…')}</span></div></div><div class="spacer"></div>` : '';
+    if (!h.totals.skills) return '';
+    const T = h.totals, d = h.windows[0];
+    const parts = [t('컨텍스트 <b>{tok} tok</b>(추정)/세션', { tok: tok(T.installedTokens) })];
+    if (T.uses30 == null) parts.push(t('최근 {d}일 발동 <b>측정 안 됨</b>', { d }));
+    else {
+      parts.push(t('최근 {d}일 발동 <b>{n}회</b>', { d, n: T.uses30 }));
+      parts.push(h.usage.shortLogs ? t('죽은 스킬 <b>판단 전</b>') : t('죽은 스킬 <b>{n}개</b>', { n: T.dead }));
+      if (T.dead) parts.push(t('정리 시 <b>{tok} tok</b> 절약', { tok: tok(T.deadTokens) }));
+    }
+    return `<div class="card hbar"><div class="tip-line">${I.pulse}<span>${parts.join(' · ')}</span></div>${btn('goto', t('건강 리포트'), { cls: T.dead ? 'primary sm' : 'sm', arg: 'health' })}</div><div class="spacer"></div>`;
+  }
+
+  /** 스킬 화면 머리말 아래 한 줄. */
+  function healthLine(slug) {
+    const x = healthOf(slug);
+    if (!x) return '';
+    const h = S.health, d = h.windows[0];
+    const parts = [t('고정비 <b>{n} tok</b>(추정)', { n: x.cost.tokens })];
+    if (x.uses30 == null) parts.push(t('발동 횟수 측정 안 됨'));
+    else {
+      parts.push(t('최근 {d}일 {n}회', { d, n: x.uses30 }));
+      parts.push(x.lastUsed ? t('마지막 발동 {when}', { when: ago(x.lastUsed) }) : t('최근 {d}일 발동 기록 없음', { d: Math.max(h.windows[1], h.config.deadAfterDays) }));
+    }
+    return `<div class="hline">${I.pulse}<span>${parts.join(' · ')}</span>${verdictTag(x, h.config.deadAfterDays)}${x.bloated ? `<span class="tag warn">${t('압축 후보')}</span>` : ''}</div>`;
+  }
+
+  const H_SORT = {
+    name: x => x.slug,
+    cost: x => x.cost.tokens,
+    uses30: x => (x.uses30 == null ? -1 : x.uses30),
+    uses90: x => (x.uses90 == null ? -1 : x.uses90),
+    last: x => x.lastUsed || 0,
+    verdict: x => ['dead', 'unmeasured', 'tooNew', 'active', 'notInstalled'].indexOf(x.verdict),
+  };
+  function healthSorted() {
+    const key = H_SORT[S.hSort] ? S.hSort : 'cost';
+    const f = H_SORT[key];
+    return S.health.skills.slice().sort((a, b) => {
+      const x = f(a), y = f(b);
+      const c = typeof x === 'string' ? x.localeCompare(y) : x - y;
+      return c * S.hDir || a.slug.localeCompare(b.slug);
+    });
+  }
+  const hTh = (key, label, cls) => `<th class="${cls || ''}" aria-sort="${S.hSort === key ? (S.hDir > 0 ? 'ascending' : 'descending') : 'none'}"><button class="th-sort ${S.hSort === key ? 'on' : ''}" data-act="hSort" data-arg="${key}" title="${esc(t('이 열로 정렬'))}">${label}<span class="dir">${S.hSort === key ? (S.hDir > 0 ? '▲' : '▼') : ''}</span></button></th>`;
+
+  function usageNote(h) {
+    const U = h.usage;
+    if (!U.measured) {
+      const why = U.reason === 'unreadable' ? t('에이전트 로그가 있는데 읽지 못했어요 (폴더 권한을 확인해 주세요).') : t('이 컴퓨터에서 Claude Code 로그를 찾지 못했어요.');
+      return `<div class="card banner warn"><div class="tip-line">${I.info}<span>${why} ${t('그래서 발동 횟수는 <b>측정 안 됨</b>이에요 — 0회와 달라요. 죽은 스킬도 판단하지 않아요. 고정비(추정)는 로그 없이도 계산해요.')}</span></div></div>`;
+    }
+    const out = [t('Claude Code 로그 파일 {n}개를 읽었어요 ({roots}).', { n: U.files, roots: U.roots.map(r => `<span class="mono">${esc(r)}</span>`).join(', ') })];
+    if (U.coverageDays != null) out.push(t('남아 있는 로그는 약 {n}일치예요.', { n: U.coverageDays }));
+    if (U.shortLogs) out.push(t('로그가 일주일치도 안 돼서 죽은 스킬은 아직 판단하지 않아요.'));
+    else if (U.coverageDays != null && U.coverageDays < h.windows[1]) out.push(t('그보다 오래된 발동은 셀 수 없어요 — Claude Code는 오래된 로그를 지워요 (기본 30일, cleanupPeriodDays 설정).'));
+    if (U.filesFailed) out.push(t('읽지 못한 파일 {n}개는 건너뛰었어요.', { n: U.filesFailed }));
+    if (U.badLines) out.push(t('깨진 줄 {n}개는 건너뛰었어요.', { n: U.badLines }));
+    out.push(t('Codex·Gemini 같은 다른 에이전트의 로그는 아직 읽지 않아요. 로그는 읽기만 하고 어디로도 보내지 않아요.'));
+    return `<div class="note hnote">${out.join(' ')}</div>`;
+  }
+
+  function suggestionCard(x) {
+    const g = x.suggestion;
+    return `<div class="card sg">
+      <div class="sg-head"><button class="mono sg-nm" data-act="open" data-arg="${esc(x.slug)}">${esc(x.slug)}</button><span class="tag warn">${t('{n}자', { n: x.cost.descChars })}</span>
+        <span class="note">${t('description {a} tok → 초안 {b} tok · 약 {c} tok 절약(추정)', { a: x.cost.descTokens, b: g.draftTokens, c: g.savesTokens })}</span><span class="gap"></span>
+        ${btn('sgCopy', t('초안 복사'), { cls: 'sm', icon: 'copy', arg: x.slug })}${btn('openEdit', t('편집 열기'), { cls: 'sm', icon: 'edit', arg: x.slug })}</div>
+      <div class="sg-draft">${esc(g.draft)}</div>
+      ${g.triggers.length
+        ? `<div class="note">${t('“언제 쓰는지”로 보이는 문장 (핵심 트리거)')}</div><ul class="sg-trig">${g.triggers.map(s => `<li>${esc(s)}</li>`).join('')}</ul>`
+        : `<div class="note">${t('“언제 쓰는지”를 말하는 문장을 찾지 못했어요 — 어떤 요청에 써야 하는지 한 문장으로 직접 적어 주세요.')}</div>`}
+    </div>`;
+  }
+
+  function pageHealth() {
+    const h = S.health;
+    const head = actions => `<div class="page-head"><div class="t"><h1>${t('스킬 건강')}</h1><p>${t('이 스킬, 값어치 있나? 매 세션 차지하는 컨텍스트(추정)와 실제로 불린 횟수를 같이 봐요.')}</p></div><div class="actions">${actions}</div></div>`;
+    if (!h) {
+      return `<div class="page">${head('')}<div class="card"><div class="empty"><b>${S.healthBusy ? t('계산하는 중…') : t('아직 계산하지 않았어요')}</b>${t('스킬 목록과 이 컴퓨터의 에이전트 로그를 읽어요.')}</div>${S.healthBusy ? '' : `<div class="center">${btn('healthRefresh', t('지금 계산'), { cls: 'primary' })}</div>`}</div></div>`;
+    }
+    const T = h.totals, U = h.usage, cfg = h.config, d1 = h.windows[0], d2 = h.windows[1];
+    const dead = h.skills.filter(x => x.verdict === 'dead');
+    const bloated = h.skills.filter(x => x.suggestion);
+    const actions = btn('healthRefresh', t('다시 계산'), { icon: 'refresh', disabled: S.healthBusy })
+      + (dead.length ? btn('archiveDead', t('죽은 스킬 {n}개 보관', { n: dead.length }), { cls: 'primary', icon: 'archive' }) : '');
+
+    const kUses = T.uses30 == null
+      ? `<span class="v na">${t('측정 안 됨')}</span><span class="s">${WHY()[U.reason] || ''}</span>`
+      : `<span class="v">${t('{n}<small>회</small>', { n: T.uses30 })}</span><span class="s">${t('최근 {d}일 {n}회', { d: d2, n: T.uses90 })}</span>`;
+    const kDead = !U.measured || U.shortLogs
+      ? `<span class="v na">${t('판단 전')}</span><span class="s">${t('로그가 충분해야 판단해요')}</span>`
+      : `<span class="v ${T.dead ? 'crit' : ''}">${t('{n}<small>개</small>', { n: T.dead })}</span><span class="s">${T.dead ? t('정리 시 {tok} tok 절약(추정)', { tok: tok(T.deadTokens) }) : t('{d}일 동안 안 불린 설치 스킬 없음', { d: cfg.deadAfterDays })}</span>`;
+
+    const rows = healthSorted().map(x => `<tr class="click" data-act="open" data-arg="${esc(x.slug)}">
+        <td class="nm"><span class="mono">${esc(x.slug)}</span><small>${t('description {n}자', { n: x.cost.descChars })}${x.bloated ? ` · <span class="warn-t">${t('압축 후보')}</span>` : ''}</small></td>
+        <td class="r num">${x.cost.tokens}</td>
+        <td class="r num">${usesCell(x.uses30)}</td>
+        <td class="r num">${usesCell(x.uses90)}</td>
+        <td>${x.lastUsed ? ago(x.lastUsed) : naCell()}</td>
+        <td>${verdictTag(x, cfg.deadAfterDays)}</td>
+        <td class="r">${btn('archiveSkill', t('보관'), { cls: x.verdict === 'dead' ? 'sm primary' : 'sm ghost', icon: 'archive', arg: x.slug, title: t('지우지 않고 보관함으로 옮겨요') })}</td></tr>`).join('');
+
+    const tgRows = h.targets.map(tc => {
+      const tg = S.snap.targets.find(z => z.id === tc.id);
+      return `<tr><td>${agentBadge(tc.agent)}</td>
+        <td class="nm">${esc(tg ? tName(tg) : tc.name)}${tg ? `<small class="mono">${esc(tg.path)}</small>` : ''}</td>
+        <td class="r num">${tc.skills}</td><td class="r num">${tok(tc.tokens)}</td>
+        <td>${tc.measured ? `<span class="status ok">${t('발동 횟수 읽음')}</span>` : `<span class="status">${t('발동 횟수 읽지 않음')}</span>`}</td></tr>`;
+    }).join('');
+
+    const arRows = h.archived.map(a => `<tr>
+        <td class="nm"><span class="mono">${esc(a.slug)}</span><small>${esc(a.description || t('설명이 없어요'))}</small></td>
+        <td class="r num">${a.cost.tokens}</td>
+        <td>${a.at ? ago(a.at) : '—'}</td>
+        <td class="r">${btn('unarchive', t('복원'), { cls: 'sm', icon: 'restore', arg: a.slug, title: a.uninstalled.length ? t('라이브러리로 되돌리고, 보관할 때 치운 설치 위치 {n}곳에 다시 설치해요', { n: a.uninstalled.length }) : t('라이브러리로 되돌려요') })}</td></tr>`).join('');
+
+    return `<div class="page">
+      ${head(actions)}
+      ${U.measured ? '' : usageNote(h) + '<div class="spacer"></div>'}
+      <div class="grid4">
+        <div class="card kpi"><span class="k">${t('매 세션 고정비')} ${estTag()}</span><span class="v">${tok(T.installedTokens)}<small>tok</small></span><span class="s">${t('설치된 스킬 {n}개의 name + description', { n: T.installedSkills })}</span></div>
+        <div class="card kpi"><span class="k">${t('최근 {d}일 발동', { d: d1 })}</span>${kUses}</div>
+        <div class="card kpi"><span class="k">${t('죽은 스킬')}</span>${kDead}</div>
+        <div class="card kpi"><span class="k">${t('비대한 description')}</span><span class="v ${T.bloated ? 'warn' : ''}">${t('{n}<small>개</small>', { n: T.bloated })}</span><span class="s">${T.bloated ? t('줄이면 약 {tok} tok 절약(추정)', { tok: tok(T.bloatTokens) }) : t('{n}자를 넘는 description 없음', { n: cfg.descMaxChars })}</span></div>
+      </div>
+      ${U.measured ? usageNote(h) : ''}
+
+      <h2>${t('스킬별')} <span class="sub">${t('{n}개 · 라이브러리 전체 {tok} tok(추정)', { n: T.skills, tok: tok(T.libraryTokens) })}</span></h2>
+      <div class="card flush">${h.skills.length ? `<table class="tbl htbl"><colgroup><col/><col class="c-size"/><col class="c-num"/><col class="c-num"/><col class="c-when"/><col class="c-status"/><col class="c-act-sm"/></colgroup>
+        <thead><tr>${hTh('name', t('스킬'))}${hTh('cost', t('고정비'), 'r')}${hTh('uses30', t('{d}일', { d: d1 }), 'r')}${hTh('uses90', t('{d}일', { d: d2 }), 'r')}${hTh('last', t('마지막 발동'))}${hTh('verdict', t('상태'))}<th class="r">${t('동작')}</th></tr></thead>
+        <tbody>${rows}</tbody></table>`
+        : `<div class="empty"><b>${t('라이브러리에 스킬이 없어요')}</b>${t('스킬을 만들거나 가져오면 여기에 나와요.')}</div>`}</div>
+
+      <h2>${t('description 압축 제안')} <span class="sub">${bloated.length ? t('{n}자 초과 {m}개', { n: cfg.descMaxChars, m: bloated.length }) : ''}</span></h2>
+      ${bloated.length
+        ? `<div class="note hnote">${t('원문에서 첫 문장과 “언제 쓰는지” 문장만 추려 낸 초안이에요 (권장 길이 약 {n}자). 제안일 뿐이라 파일은 고치지 않아요 — 다듬어서 편집 화면에서 직접 저장해 주세요.', { n: bloated[0].suggestion.targetChars })}</div>${bloated.map(suggestionCard).join('')}`
+        : `<div class="card"><div class="tip-line">${I.check}<span>${t('{n}자를 넘는 description이 없어요.', { n: cfg.descMaxChars })}</span></div></div>`}
+
+      <h2>${t('설치 위치별 고정비')} <span class="sub">${t('그 폴더에 있는 스킬 전부 (라이브러리 밖 스킬 포함) · 추정')}</span></h2>
+      <div class="card flush"><table class="tbl"><colgroup><col class="c-agent"/><col/><col class="c-num"/><col class="c-num"/><col class="c-status-w"/></colgroup>
+        <thead><tr><th></th><th>${t('이름')}</th><th class="r">${t('스킬')}</th><th class="r">tok</th><th>${t('발동 횟수')}</th></tr></thead><tbody>${tgRows}</tbody></table></div>
+
+      <h2>${t('보관함')} <span class="sub">${h.archived.length ? t('{n}개 · {tok} tok 절약 중(추정)', { n: T.archived, tok: tok(T.archivedTokens) }) : ''}</span></h2>
+      <div class="card flush">${h.archived.length ? `<table class="tbl"><colgroup><col/><col class="c-num"/><col class="c-when"/><col class="c-act-sm"/></colgroup>
+        <thead><tr><th>${t('스킬')}</th><th class="r">${t('고정비')}</th><th>${t('보관한 때')}</th><th class="r">${t('동작')}</th></tr></thead><tbody>${arRows}</tbody></table>`
+        : `<div class="empty"><b>${t('보관한 스킬이 없어요')}</b>${t('보관하면 지우지 않고 라이브러리 폴더의 _archive/로 옮겨요. 여기서 언제든 복원할 수 있어요.')}</div>`}</div>
+      ${h.archived.length ? `<div class="note hnote">${t('보관한 스킬은 라이브러리 폴더의 <span class="mono">_archive/</span>에 그대로 있어요. 따로 고친 설치본과 Claude 앱에 올린 ZIP은 이 앱이 치우지 않으니, 남아 있으면 직접 정리해 주세요.')}</div>` : ''}
+
+      <h2>${t('기준')}</h2>
+      <div class="card"><div class="rows">
+        ${row(t('죽은 스킬 기준 기간'), t('켜진 설치 위치에 설치돼 있는데 이 기간 동안 한 번도 안 불리면 죽은 스킬로 봐요. 그보다 새 스킬은 판단하지 않아요.'), seg('hDead', [30, 60, 90].map(n => [n, t('{d}일', { d: n })]), cfg.deadAfterDays))}
+        ${row(t('description 압축 후보 기준'), t('이 글자 수를 넘으면 압축 후보로 표시해요. 스킬 규칙의 상한은 1024자예요.'), seg('hDesc', [300, 500, 1024].map(n => [n, t('{n}자', { n })]), cfg.descMaxChars))}
+      </div><div class="spacer"></div>
+      <div class="note">${t('추정식: <span class="mono">{f}</span> — 스킬마다 name과 description 전체를 세요. 실제 토크나이저가 아니라 넉넉하게 잡은 어림값이라, 실제 값과 다를 수 있어요.', { f: esc(h.formula) })}</div></div>
+    </div>`;
+  }
+
+  async function archiveSkills(slugs, dead) {
+    if (!slugs.length) return;
+    if (S.page === 'skill' && slugs.includes(S.slug) && !(await leaveOk())) return;
+    const list = slugs.slice(0, 8).map(s => `<span class="mono">${esc(s)}</span>`).join(', ') + (slugs.length > 8 ? ' …' : '');
+    const r = await ask({
+      title: dead ? t('죽은 스킬 {n}개를 보관할까요?', { n: slugs.length }) : t('{name}을(를) 보관할까요?', { name: slugs[0] }),
+      msg: (dead ? list + '<br><br>' : '') + t('지우지 않아요. 라이브러리 폴더의 <span class="mono">_archive/</span>로 옮기고, 이 앱이 설치했고 따로 고치지 않은 설치본은 휴지통으로 옮겨요. 따로 고친 설치본은 그대로 둬요. 보관함에서 언제든 복원할 수 있어요.'),
+      ok: t('보관'),
+    });
+    if (r !== 'ok') return;
+    const res = await run(() => call('skill_archive', { slugs }));
+    if (!res) return;
+    take(res);
+    S.health = res.health;
+    if (S.page === 'skill' && slugs.includes(S.slug)) { S.draft = null; S.file = null; S.issues = null; S.detail = null; S.slug = null; S.page = 'health'; }
+    render();
+    const kept = [...new Set(res.archived.flatMap(a => a.kept))];
+    if (res.errors.length) toast(res.errors[0], true);
+    else if (kept.length) toast(t('보관했어요 — 따로 고친 설치본은 그대로 뒀어요: {names}', { names: kept.join(', ') }));
+    else toast(t('{n}개 보관했어요 — 보관함에서 복원할 수 있어요', { n: res.archived.length }));
+  }
+
+  async function unarchiveSkill(slug) {
+    const res = await run(() => call('skill_unarchive', { slug }));
+    if (!res) return;
+    take(res);
+    S.health = res.health;
+    render();
+    const r = res.restored;
+    if (r.errors.length) toast(r.errors[0], true);
+    else toast(r.reinstalled.length ? t('복원했어요 — 다시 설치한 곳: {names}', { names: r.reinstalled.join(', ') }) : t('라이브러리로 복원했어요'));
+  }
+
+  async function setHealthCfg(patch) {
+    await setSettings({ health: patch });
+    await loadHealth(true);
   }
 
   // ───────────────────────── 정리 ─────────────────────────
@@ -832,6 +1073,7 @@
       case 'alerts': return pageAlerts();
       case 'general': return pageGeneral();
       case 'cleanup': return pageCleanup();
+      case 'health': return pageHealth();
       default: return pageOverview();
     }
   }
@@ -1420,6 +1662,23 @@
     },
     updateInstall: () => run(() => call('update_install')),
 
+    healthRefresh: () => loadHealth(),
+    hSort: el => {
+      const k = el.dataset.arg;
+      if (S.hSort === k) S.hDir = -S.hDir;
+      else { S.hSort = k; S.hDir = k === 'name' || k === 'verdict' ? 1 : -1; }
+      render();
+    },
+    archiveSkill: el => archiveSkills([el.dataset.arg]),
+    archiveDead: () => archiveSkills(S.health ? S.health.skills.filter(x => x.verdict === 'dead').map(x => x.slug) : [], true),
+    unarchive: el => unarchiveSkill(el.dataset.arg),
+    sgCopy: async el => {
+      const x = healthOf(el.dataset.arg);
+      if (!x || !x.suggestion) return;
+      const ok = await copyText(x.suggestion.draft);
+      toast(ok ? t('복사했어요') : t('복사하지 못했어요 — 화면의 글자를 직접 선택해 복사해 주세요'), !ok);
+    },
+
     cleanupOpen: () => openCleanup(),
     cuPick: el => {
       S.cleanup.picks[el.dataset.arg] = el.dataset.arg2 || '';
@@ -1479,6 +1738,8 @@
     font: v => setSettings({ theme: { font: v } }),
     zoom: v => setSettings({ theme: { zoom: Number(v) } }),
     language: v => setSettings({ language: v }),
+    hDead: v => setHealthCfg({ deadAfterDays: Number(v) }),
+    hDesc: v => setHealthCfg({ descMaxChars: Number(v) }),
     modalSeg: v => { if (S.modal) { S.modal.seg.value = v; S.lastSeg = v; renderModal(); } },
   };
 
@@ -1644,9 +1905,12 @@
     await applyLang(true);
     render();
 
+    loadHealth(true);
+
     api.on('snapshot', snap => {
       S.snap = snap;
       render();
+      refreshHealth();
       if (S.page === 'skill') reloadDetail();
     });
     api.on('settings', async s => {
@@ -1671,5 +1935,5 @@
   });
 
   // 미리보기·테스트용
-  window.__SL = { S, render, goto, openSkill, openCleanup, openDiff, importGithub: importAny, openShare, openBulk, t };
+  window.__SL = { S, render, goto, openSkill, openCleanup, openDiff, importGithub: importAny, openShare, openBulk, loadHealth, t };
 })();

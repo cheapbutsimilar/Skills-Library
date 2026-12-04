@@ -436,3 +436,34 @@ div.warn .ic, div.err .ic { margin-top: 2px; }
 /* macOS: 기본 신호등 버튼이 타이틀바 왼쪽 위에 겹쳐 있어요 (windows.rs). 자리를 비우고 자체 창 버튼은 숨겨요. */
 body.mac .titlebar { padding-left: 84px; padding-right: 10px; }
 body.mac .win-ctl { display: none; }
+
+/* 스킬 건강 */
+.card.hbar { display: flex; align-items: center; gap: 16px; padding-top: 12px; padding-bottom: 12px; }
+.card.hbar .tip-line { flex: 1; color: var(--text); font-size: 13px; align-items: center; }
+.card.hbar .tip-line .ic { margin-top: 0; color: var(--accent); flex: none; }
+.card.banner.warn { border-color: var(--line-strong); background: var(--warn-soft); }
+.card.banner.warn .tip-line .ic { color: var(--warn); }
+.tag.est { height: 18px; padding: 0 6px; border: 1px solid var(--line-strong); background: transparent; color: var(--text-3); font-size: 10.5px; font-weight: 500; letter-spacing: 0; vertical-align: 1px; }
+.kpi .v small { margin-left: 4px; color: var(--text-3); font-size: 13px; font-weight: 500; letter-spacing: 0; }
+.kpi .v.crit { color: var(--crit); }
+.kpi .v.na { color: var(--text-3); font-size: 17px; line-height: 1.95; letter-spacing: 0; }
+.hnote { margin: 12px 2px 0; }
+.hnote + .card { margin-top: 12px; }
+.hline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: -12px 0 18px; color: var(--text-2); font-size: 12.5px; }
+.hline .ic { color: var(--text-3); flex: none; }
+.th-sort { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; }
+.th-sort:hover, .th-sort.on { color: var(--text); }
+.th-sort .dir { width: 9px; font-size: 8px; }
+.tbl td.num { font-variant-numeric: tabular-nums; }
+.tbl col.c-when { width: 120px; }
+.tbl col.c-status-w { width: 190px; }
+.tbl .na { color: var(--text-3); cursor: help; }
+.tbl .warn-t { color: var(--warn); }
+.card.sg { display: grid; gap: 10px; }
+.sg-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sg-head .gap { flex: 1; }
+.sg-nm { padding: 0; border: 0; background: none; color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer; }
+.sg-nm:hover { color: var(--accent); }
+.sg-draft { padding: 12px 14px; border-radius: var(--r); border: 1px solid var(--line); background: var(--bg-input); color: var(--text); font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.sg-trig { margin: 0; padding-left: 18px; color: var(--text-2); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.card .center { display: flex; justify-content: center; padding-bottom: 8px; }
