@@ -93,6 +93,30 @@ If your paths differ, use **Locations › Change path**. **Add project** lets yo
 | Both changed | Both sides were edited | Compare · Import · Overwrite (the other side is backed up to the trash) |
 | Different skill, same name | Not installed by this app, only the name matches | Compare · Import · Overwrite |
 
+## Skill Health Report
+
+*Is this skill worth it?* The **Skill health** page answers with two numbers per skill, both computed locally.
+
+- **Fixed context cost (estimated)** — an agent preloads every installed skill's `name` and full `description` in every session.
+  The app estimates that size in tokens with a simple, deliberately generous formula — no real tokenizer:
+  `ceil(ASCII chars × 0.25 + other non-ASCII × 1 + CJK × 1.5 + emoji × 2) + 4` per skill. Every number from it is labeled **est.**
+  You get the total for installed skills, for the whole library, and per install location.
+- **Real invocations** — counted from Claude Code's local session logs (`~/.claude/projects/**/*.jsonl`): how often each skill was
+  invoked in the last 30 and 90 days, and when it was last used. Logs are only read, never modified or sent anywhere.
+  If there are no logs, or they cannot be read, the count is shown as **not measured** — which is not the same as 0.
+  Only Claude Code logs are read for now; a skill installed only in other agents is also *not measured*.
+  Claude Code deletes old logs, so the 90-day number only covers what is still on disk (the page shows how many days that is).
+- **Dead skills** — installed in an enabled location, older than the window, and never invoked in it (30 days by default; 60 or 90 selectable).
+  The overview shows the summary: context per session (est.) · invocations in the last 30 days · dead skills · tokens saved by archiving them.
+- **Archive in one click, restore any time** — archiving *moves* a skill to `_archive/<name>/` inside the library folder; nothing is deleted.
+  Installed copies that this app installed and that were not edited since go to the trash; copies edited in place are left alone
+  (and reported). **Restore** moves the skill back and reinstalls it where it was removed, without overwriting anything.
+- **Bloated descriptions** — descriptions over the threshold (1024 characters by default) get a trim suggestion: a draft built from the
+  first sentence plus the "when to use" sentences. It is a suggestion only — the app never edits the file for you.
+
+The table on the page sorts by fixed cost, 30/90-day invocations, last use or status.
+Formula, log-format details and limits are in [docs/SKILL-HEALTH.md](docs/SKILL-HEALTH.md).
+
 ## Development
 
 Requirements: Rust (stable), Node 22, and on Linux the Tauri system libraries
@@ -146,11 +170,11 @@ messages from Rust use `tr!("한국어", "English")`. `npm run lint` fails if a 
 
 ```
 crates/core/        pure logic + unit tests (SKILL.md parsing and checks, library, install/sync, settings, ZIP,
-                    GitHub URL import, diff, i18n)
+                    GitHub URL import, diff, skill health report, i18n)
 crates/devserver/   browser preview server
 src-tauri/src/      app shell: commands, tray, windows, hotkeys, workers, updater, GitHub download
 ui/shared/          tokens.css, theme.js, i18n.js + i18n-en.js, util.js, icons.js, logos.js, bridge.js
-ui/dashboard/       dashboard (Overview · Library · Skill · Locations · Theme · Alerts & Shortcuts · General)
+ui/dashboard/       dashboard (Overview · Library · Skill · Locations · Skill health · Theme · Alerts & Shortcuts · General)
 scripts/            mock-api.js, preview.js, demo-gif.js, check-ui.js, make-icons.py, make-logos.js
 ```
 

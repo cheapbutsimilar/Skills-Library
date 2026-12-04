@@ -13,6 +13,7 @@
 //! - [`github`] — GitHub 저장소·폴더 URL에서 스킬 가져오기
 //! - [`share`] — 공유 코드·링크로 라이브러리 주고받기 (ZIP 묶기·코드 읽기)
 //! - [`diff`] — 라이브러리 원본과 설치본 비교
+//! - [`health`] — 스킬 건강 리포트: 컨텍스트 고정비(추정)·실제 발동 횟수·죽은 스킬 보관
 //! - [`i18n`] — 영어·한국어 메시지
 
 #[macro_use]
@@ -22,6 +23,7 @@ pub mod diff;
 pub mod github;
 pub mod cleanup;
 pub mod fsutil;
+pub mod health;
 pub mod library;
 pub mod ops;
 pub mod settings;

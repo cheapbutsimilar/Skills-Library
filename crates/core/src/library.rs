@@ -1,5 +1,6 @@
 //! 라이브러리 폴더: `<library>/<slug>/SKILL.md` 모양의 스킬 묶음이에요.
 //! 태그·즐겨찾기 같은 부가 정보는 `<library>/.skills-library.json`에 둬서 폴더째 옮겨도 따라가요.
+//! 보관한 스킬은 `<library>/_archive/<slug>/`에 있어요 ([`crate::health::archive`]). 스킬 목록에는 나오지 않아요.
 
 use crate::atomic;
 use crate::fsutil::{self, join_rel, safe_rel};
@@ -11,6 +12,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub const META_FILE: &str = ".skills-library.json";
+/// 보관한 스킬을 두는 폴더. 밑줄로 시작해서 스킬 이름(영어 소문자·숫자·하이픈)과 겹칠 수 없어요.
+pub const ARCHIVE_DIR: &str = "_archive";
 /// 텍스트로 열어 편집할 수 있는 파일 크기 상한.
 pub const TEXT_MAX: u64 = 512 * 1024;
 
@@ -22,16 +25,31 @@ pub struct SkillMeta {
     pub created: u64,
 }
 
+/// 보관한 스킬의 기록. 복원할 때 태그·즐겨찾기와 설치 위치를 되돌리는 데 써요.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ArchivedMeta {
+    /// 보관한 시각 (epoch ms)
+    pub at: u64,
+    /// 보관 전의 태그·즐겨찾기·만든 시각
+    pub meta: SkillMeta,
+    /// 보관하면서 설치본을 치운 설치 위치 id — 복원할 때 여기에 다시 설치해요.
+    pub uninstalled: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct LibraryMeta {
     pub v: u32,
     pub skills: BTreeMap<String, SkillMeta>,
+    /// 보관한 스킬 (`_archive/<slug>`)
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub archived: BTreeMap<String, ArchivedMeta>,
 }
 
 impl Default for LibraryMeta {
     fn default() -> Self {
-        LibraryMeta { v: 1, skills: BTreeMap::new() }
+        LibraryMeta { v: 1, skills: BTreeMap::new(), archived: BTreeMap::new() }
     }
 }
 
@@ -45,6 +63,8 @@ pub struct LibSkill {
     pub files: usize,
     pub bytes: u64,
     pub updated: u64,
+    /// 라이브러리에 들어온 시각 (모르면 0)
+    pub created: u64,
     pub issues: Vec<Issue>,
     pub tags: Vec<String>,
     pub favorite: bool,
@@ -112,8 +132,8 @@ impl Library {
         self.path(slug).is_dir()
     }
 
-    fn check_slug(slug: &str) -> Result<(), String> {
-        if slug.is_empty() || slug.starts_with('.') || !safe_rel(slug) || slug.contains('/') || slug.contains('\\') {
+    pub(crate) fn check_slug(slug: &str) -> Result<(), String> {
+        if slug.is_empty() || slug.starts_with('.') || slug == ARCHIVE_DIR || !safe_rel(slug) || slug.contains('/') || slug.contains('\\') {
             return Err(tr!("스킬 이름이 올바르지 않아요", "The skill name is not valid"));
         }
         Ok(())
@@ -123,23 +143,28 @@ impl Library {
         atomic::read_json(&self.dir.join(META_FILE)).unwrap_or_default()
     }
 
+    /// 보관 폴더 (`<library>/_archive`).
+    pub fn archive_root(&self) -> PathBuf {
+        self.dir.join(ARCHIVE_DIR)
+    }
+
     pub fn save_meta(&self, meta: &LibraryMeta) -> Result<(), String> {
         atomic::write_json(&self.dir.join(META_FILE), meta).map_err(|e| tr!("라이브러리 정보를 저장하지 못했어요 — {e}", "Could not save library info — {e}"))
     }
 
-    fn update_meta(&self, f: impl FnOnce(&mut LibraryMeta)) -> Result<(), String> {
+    pub(crate) fn update_meta(&self, f: impl FnOnce(&mut LibraryMeta)) -> Result<(), String> {
         let mut m = self.meta();
         f(&mut m);
         self.save_meta(&m)
     }
 
-    /// 라이브러리 안의 스킬 폴더 이름 목록 (점으로 시작하는 폴더는 빼요).
+    /// 라이브러리 안의 스킬 폴더 이름 목록 (점으로 시작하는 폴더와 보관 폴더는 빼요).
     pub fn slugs(&self) -> Vec<String> {
         let mut out = Vec::new();
         if let Ok(rd) = fs::read_dir(&self.dir) {
             for e in rd.flatten() {
                 let name = e.file_name().to_string_lossy().to_string();
-                if name.starts_with('.') || fsutil::is_ignored(&name) {
+                if name.starts_with('.') || name == ARCHIVE_DIR || fsutil::is_ignored(&name) {
                     continue;
                 }
                 if e.path().is_dir() {
@@ -167,6 +192,7 @@ impl Library {
                     files: st.files,
                     bytes: st.bytes,
                     updated: st.updated,
+                    created: m.created,
                     issues,
                     tags: m.tags,
                     favorite: m.favorite,
