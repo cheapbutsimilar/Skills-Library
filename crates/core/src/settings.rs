@@ -8,7 +8,7 @@ use crate::targets::{builtin_targets, Agent, Target};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 pub const PRESETS: &[&str] = &["iris", "ember", "forest", "ocean", "ink", "sand"];
 pub const FONTS: &[&str] = &["pretendard", "segoe", "malgun", "noto", "system"];
 pub const ZOOMS: &[u32] = &[90, 100, 110, 125];
@@ -39,6 +39,25 @@ impl Default for Theme {
             font: "pretendard".into(),
             zoom: 100,
         }
+    }
+}
+
+/// 스킬 건강 리포트 기준값.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Health {
+    /// description이 이 글자 수를 넘으면 압축 후보로 봐요.
+    pub desc_max_chars: u32,
+    /// 설치돼 있는데 이 기간(일) 동안 한 번도 발동하지 않으면 죽은 스킬로 봐요.
+    pub dead_after_days: u32,
+}
+
+pub const DESC_MAX_CHARS_RANGE: (u32, u32) = (100, 4000);
+pub const DEAD_AFTER_DAYS_RANGE: (u32, u32) = (7, 365);
+
+impl Default for Health {
+    fn default() -> Self {
+        Health { desc_max_chars: crate::validate::DESC_MAX as u32, dead_after_days: 30 }
     }
 }
 
@@ -74,6 +93,7 @@ pub struct Settings {
     pub notify_external: bool,
     /// 라이브러리 정렬: name | updated
     pub sort: String,
+    pub health: Health,
     pub window: Option<WinState>,
 }
 
@@ -93,6 +113,7 @@ impl Default for Settings {
             hotkey: "CommandOrControl+Alt+K".into(),
             notify_external: true,
             sort: "name".into(),
+            health: Health::default(),
             window: None,
         }
     }
@@ -142,6 +163,9 @@ impl Settings {
             self.hotkey = Settings::default().hotkey;
         }
         self.library_dir = self.library_dir.trim().chars().take(1024).collect();
+        let h = &mut self.health;
+        h.desc_max_chars = h.desc_max_chars.clamp(DESC_MAX_CHARS_RANGE.0, DESC_MAX_CHARS_RANGE.1);
+        h.dead_after_days = h.dead_after_days.clamp(DEAD_AFTER_DAYS_RANGE.0, DEAD_AFTER_DAYS_RANGE.1);
         if let Some(w) = &mut self.window {
             w.w = w.w.clamp(900, 10000);
             w.h = w.h.clamp(600, 10000);
@@ -237,6 +261,7 @@ fn migrate(v: &mut Value) {
     // v1 → v2: Gemini CLI·Grok Build 기본 대상이 생겼어요. sanitize가 빠진 기본 대상을 채우고,
     // 켤지는 앱이 `targets::detect_enabled`로 정해요 (설정 파일에 없던 대상만).
     // v2 → v3: Antigravity·Cursor·Windsurf 기본 대상과 language(system)가 생겼어요. 위와 같은 방식이에요.
+    // v3 → v4: health(건강 리포트 기준값)가 생겼어요. 없으면 기본값이 채워져요.
     if let Some(o) = v.as_object_mut() {
         o.insert("v".into(), Value::from(VERSION));
     }
@@ -373,6 +398,21 @@ mod tests {
         assert!(s.target("antigravity").is_some() && s.target("cursor").is_some() && s.target("windsurf").is_some());
         assert_eq!(s.language, "system");
         assert_eq!(s.target("grok").unwrap().agent, Agent::Grok);
+    }
+
+    #[test]
+    fn health_thresholds_default_and_clamp() {
+        let s = from_value(json!({"v": 3}));
+        assert_eq!(s.v, VERSION);
+        assert_eq!((s.health.desc_max_chars, s.health.dead_after_days), (1024, 30));
+        let s = from_value(json!({"health": {"descMaxChars": 5, "deadAfterDays": 9999}}));
+        assert_eq!((s.health.desc_max_chars, s.health.dead_after_days), (100, 365));
+        let s = apply_patch(&s, &json!({"health": {"deadAfterDays": 90}}));
+        assert_eq!((s.health.desc_max_chars, s.health.dead_after_days), (100, 90));
+        // 깨진 값은 그 키만 기본값으로 돌아가요.
+        let s = from_value(json!({"health": "nope", "autoSync": false}));
+        assert_eq!(s.health, Health::default());
+        assert!(!s.auto_sync);
     }
 
     #[test]
