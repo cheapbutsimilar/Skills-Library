@@ -65,7 +65,7 @@
 
   // ── 설정 ──
   let settings = {
-    v: 3, language: qsL || 'system',
+    v: 4, language: qsL || 'system',
     theme: { mode: 'dark', preset: 'iris', bg: '', text: '', accent: '', font: 'pretendard', zoom: 100 },
     libraryDir: '',
     targets: [
@@ -80,6 +80,7 @@
     ],
     autoSync: true, autostart: false, autoUpdate: true, closeToTray: true,
     hotkeyEnabled: true, hotkey: 'CommandOrControl+Alt+K', notifyExternal: true, sort: 'name', window: null,
+    health: { descMaxChars: 1024, deadAfterDays: 30 },
   };
   const qs = new URLSearchParams(location.search);
   if (qs.get('mode')) settings.theme.mode = qs.get('mode');
@@ -138,6 +139,16 @@
     cm['SKILL.md'] = cm['SKILL.md'].trimEnd() + '\n' + L('- 팀 규칙(team-rules.md)을 먼저 읽어요.\n', '- Read the team rules (team-rules.md) first.\n');
     cm['team-rules.md'] = L('# 팀 규칙\n\n- 제목 끝에 이슈 번호(#123)를 붙여요.\n', '# Team rules\n\n- End the subject with the issue number (#123).\n');
     copies['claude-code']['commit-message'].updated = now - 5 * H;
+  }
+  if (!qs0.get('demo')) {
+    // 건강 리포트 장면용: 설치돼 있지만 안 불리는 스킬(api-docs)과 description이 비대한 스킬(meeting-notes)
+    const longDesc = L(
+      '회의 녹취나 메모를 읽고 회의록을 만들어요. ' + ['주간 회의', '스프린트 회고', '고객 미팅', '채용 면접 디브리프', '분기 계획 회의', '장애 회고', '디자인 리뷰', '1:1 면담', '이사회 보고', '파트너 협의'].map(k => `${k} 기록을 정리해 달라고 하면 결정 사항과 담당자, 기한을 표로 뽑고 논의 배경을 세 줄로 요약해요.`).join(' ') + ' ' + ['Zoom', 'Google Meet', 'Teams', 'Slack 허들', '전화 통화', '음성 메모'].map(k => `${k}에서 내보낸 녹취 파일도 같은 방식으로 다루고, 화자 이름이 없으면 말투와 맥락으로 화자를 추정해서 표시해요.`).join(' ') + ' 사용자가 회의록·회의 요약·액션 아이템 정리를 부탁할 때 써요. 회의 내용 없이 일정만 물어볼 때는 쓰지 않아요.',
+      'Reads meeting transcripts or notes and writes the minutes. ' + ['weekly sync', 'sprint retro', 'customer call', 'hiring debrief', 'quarterly planning', 'incident review', 'design review', '1:1', 'board update', 'partner sync'].map(k => `For a ${k} it pulls decisions, owners and due dates into a table and sums up the background in three lines.`).join(' ') + ' ' + ['Zoom', 'Google Meet', 'Teams', 'a Slack huddle', 'a phone call', 'a voice memo'].map(k => `Transcripts exported from ${k} are handled the same way, and missing speaker names are guessed from tone and context.`).join(' ') + ' Use when the user asks for meeting minutes, a meeting summary or action items. Do not use it for scheduling questions without meeting content.');
+    lib['meeting-notes'] = { tags: [L('문서', 'docs')], favorite: false, updated: now - 40 * 24 * H, files: { 'SKILL.md': md('meeting-notes', longDesc, L('# 회의록\n\n1. 결정 사항 · 담당자 · 기한을 표로 정리해요.\n2. 배경은 세 줄로 요약해요.\n', '# Meeting notes\n\n1. Put decisions, owners and due dates in a table.\n2. Sum up the background in three lines.\n')) } };
+    put('claude-code', 'meeting-notes', lib['meeting-notes'].files);
+    put('codex', 'meeting-notes', lib['meeting-notes'].files);
+    put('claude-code', 'api-docs', lib['api-docs'].files);
   }
   if (qs.get('empty')) { for (const t in copies) copies[t] = {}; for (const t in man) man[t] = {}; }
 
@@ -319,6 +330,124 @@
   }
   const yamlStr = v => /[:#"'\n]|^\s|\s$/.test(v) ? JSON.stringify(v) : v;
 
+  // ── 스킬 건강 리포트 (Rust core의 health 모듈과 같은 규칙·같은 모양) ──
+  // 실제 앱은 ~/.claude/projects/**/*.jsonl에서 발동 횟수를 읽어요. 미리보기에서는 아래 가짜 기록을 써요.
+  // ?nologs=1 → 로그 없음(측정 안 됨), ?shortlogs=1 → 로그가 3일치뿐.
+  const DAY = 24 * H;
+  const spread = (n, from, to) => Array.from({ length: n }, (_, i) => from + ((to - from) * (i + 0.5)) / n);
+  const usesDaysAgo = {
+    'pdf-tools': [0.13, ...spread(13, 1, 29), ...spread(17, 31, 88)],
+    'commit-message': [0.015, ...spread(41, 0.2, 29), ...spread(55, 30, 89)],
+    'code-review-ko': [6, 13, 24, ...spread(6, 35, 85)],
+    'meeting-notes': [52],
+    'frontend-design': spread(9, 2, 60),
+  };
+  const archived = {};
+  const created = slug => (lib[slug] && lib[slug].created) || now - 120 * DAY;
+  const isCjk = c => (c >= 0x1100 && c <= 0x11FF) || (c >= 0x2E80 && c <= 0x2FDF) || (c >= 0x3000 && c <= 0x33FF && !(c >= 0x3190 && c <= 0x319F))
+    || (c >= 0x3400 && c <= 0x4DBF) || (c >= 0x4E00 && c <= 0xA4CF) || (c >= 0xA960 && c <= 0xA97F) || (c >= 0xAC00 && c <= 0xD7FF)
+    || (c >= 0xF900 && c <= 0xFAFF) || (c >= 0xFF00 && c <= 0xFFEF) || (c >= 0x20000 && c <= 0x3FFFF);
+  function estTokens(text) {
+    let q = 0;
+    for (const ch of text) { const c = ch.codePointAt(0); q += c < 0x80 ? 1 : isCjk(c) ? 6 : c >= 0x10000 ? 8 : 4; }
+    return Math.ceil(q / 4);
+  }
+  function skillCost(name, description) {
+    const nameTokens = estTokens(name.trim()), descTokens = estTokens(description.trim());
+    return { tokens: nameTokens + descTokens + 4, nameTokens, descTokens, descChars: [...description.trim()].length, estimated: true };
+  }
+  const TRIGGERS = ['use when', 'use this', 'use for', 'use it', 'used when', 'when the user', 'when you', 'whenever', 'trigger', 'if the user', 'asks', 'asked',
+    '할 때', '일 때', '때 써', '때 사용', '하면 써', '하면 사용', '부탁', '요청', '트리거', '달라고'];
+  function suggest(description, maxChars) {
+    const desc = description.trim();
+    if ([...desc].length <= maxChars) return null;
+    const target = Math.max(1, Math.min(400, maxChars));
+    const all = desc.split(/(?<=[.!?。！？])\s+|\n+/).map(x => x.trim()).filter(Boolean);
+    const clip = (x, n) => ([...x].length <= n ? x : [...x].slice(0, n - 1).join('').trimEnd() + '…');
+    const triggers = all.slice(1).filter(x => TRIGGERS.some(m => x.toLowerCase().includes(m)));
+    let draft = clip(all[0] || '', target);
+    for (const tr of triggers) { if ([...draft].length + 1 + [...tr].length > target) break; draft += ' ' + tr; }
+    const draftTokens = estTokens(draft);
+    return { targetChars: target, draftTokens, savesTokens: Math.max(0, estTokens(desc) - draftTokens), draft, triggers: triggers.slice(0, 5).map(x => clip(x, 200)), estimated: true };
+  }
+  function healthReport() {
+    const snap = snapshot();
+    const cfg = Object.assign({ descMaxChars: 1024, deadAfterDays: 30 }, settings.health || {});
+    const at = Date.now();
+    const measured = !qs0.get('nologs');
+    const coverageDays = measured ? (qs0.get('shortlogs') ? 3 : 96) : null;
+    const shortLogs = measured && coverageDays < 7;
+    const enabled = snap.targets.filter(t => t.enabled);
+    const lookback = Math.max(90, cfg.deadAfterDays);
+    const totals = { skills: snap.skills.length, installedSkills: 0, libraryTokens: 0, installedTokens: 0, uses30: measured ? 0 : null, uses90: measured ? 0 : null,
+      dead: 0, deadTokens: 0, bloated: 0, bloatTokens: 0, archived: 0, archivedTokens: 0 };
+    const skills = snap.skills.map(s => {
+      const cost = skillCost(s.name, s.description);
+      const suggestion = suggest(s.description, cfg.descMaxChars);
+      const on = id => s.installs[id] && s.installs[id] !== 'notInstalled';
+      const installed = enabled.some(t => on(t.id));
+      const measuredInstall = enabled.some(t => t.agent === 'claude-code' && on(t.id));
+      const days = (usesDaysAgo[s.slug] || []).filter(d => !shortLogs || d <= coverageDays);
+      const count = n => days.filter(d => d <= n).length;
+      const observable = measured && (measuredInstall || count(lookback) > 0);
+      const uses30 = observable ? count(30) : null, uses90 = observable ? count(90) : null;
+      const lastUsed = observable && days.length ? at - Math.min(...days) * DAY : null;
+      const tooNew = created(s.slug) > at - cfg.deadAfterDays * DAY;
+      let verdict = 'dead', unmeasured = null;
+      if (!installed) verdict = 'notInstalled';
+      else if (!measured) { verdict = 'unmeasured'; unmeasured = 'noLogs'; }
+      else if (count(cfg.deadAfterDays) > 0) verdict = 'active';
+      else if (!measuredInstall) { verdict = 'unmeasured'; unmeasured = 'agentNotMeasured'; }
+      else if (shortLogs) { verdict = 'unmeasured'; unmeasured = 'shortLogs'; }
+      else if (tooNew) verdict = 'tooNew';
+      totals.libraryTokens += cost.tokens;
+      if (installed) { totals.installedSkills++; totals.installedTokens += cost.tokens; }
+      if (uses30 != null) { totals.uses30 += uses30; totals.uses90 += uses90; }
+      if (verdict === 'dead') { totals.dead++; totals.deadTokens += cost.tokens; }
+      if (suggestion) { totals.bloated++; totals.bloatTokens += suggestion.savesTokens; }
+      return { slug: s.slug, name: s.name, cost, bloated: !!suggestion, suggestion, installed, measuredInstall, uses30, uses90, lastUsed, verdict, unmeasured };
+    });
+    const targets = enabled.map(t => ({ id: t.id, name: t.name, agent: t.agent, skills: t.skills.length,
+      tokens: t.skills.reduce((a, k) => a + skillCost(k.name, k.description).tokens, 0), measured: measured && t.agent === 'claude-code' }));
+    const arch = Object.keys(archived).sort().map(slug => {
+      const a = archived[slug], p = parse(a.skill.files['SKILL.md'] || '');
+      return { slug, name: p.name || slug, description: p.description, at: a.at, files: Object.keys(a.skill.files).length, bytes: bytesOf(a.skill.files), cost: skillCost(p.name || slug, p.description), uninstalled: a.uninstalled };
+    });
+    totals.archived = arch.length;
+    totals.archivedTokens = arch.reduce((a, x) => a + x.cost.tokens, 0);
+    return {
+      estimated: true, formula: 'ceil(ascii*0.25 + other*1 + cjk*1.5 + astral*2) + 4 per skill', at, config: cfg, windows: [30, 90], totals,
+      usage: { measured, reason: measured ? null : 'noLogs', sources: measured ? ['claude-code'] : [], roots: measured ? ['~/.claude/projects'] : [], files: measured ? 212 : 0, filesFailed: 0, badLines: 0,
+        earliest: measured ? at - coverageDays * DAY : null, coverageDays, effectiveDays: measured ? Math.min(coverageDays, cfg.deadAfterDays) : null, shortLogs },
+      skills, targets, archived: arch,
+    };
+  }
+  function archiveSkill(slug) {
+    const s = need(slug);
+    const out = { slug, uninstalled: [], kept: [], errors: [] };
+    const ids = [];
+    for (const t of settings.targets.filter(t => t.enabled)) {
+      const c = copies[t.id][slug];
+      if (!c) continue;
+      if (man[t.id][slug] === hash(c.files)) { delete copies[t.id][slug]; delete man[t.id][slug]; out.uninstalled.push(t.name); ids.push(t.id); }
+      else out.kept.push(t.name);
+    }
+    archived[slug] = { skill: s, at: Date.now(), uninstalled: ids };
+    delete lib[slug]; delete man['claude-app'][slug];
+    return out;
+  }
+  function unarchiveSkill(slug) {
+    const a = archived[slug];
+    if (!a) throw L('보관함에 그 스킬이 없어요', 'That skill is not in the archive');
+    if (lib[slug]) throw L(`라이브러리에 '${slug}' 스킬이 이미 있어요`, `The library already has a skill named '${slug}'`);
+    lib[slug] = a.skill; delete archived[slug];
+    const out = { slug, reinstalled: [], errors: [] };
+    for (const t of settings.targets.filter(t => t.enabled && a.uninstalled.includes(t.id))) {
+      if (!copies[t.id][slug]) { put(t.id, slug, lib[slug].files); out.reinstalled.push(t.name); }
+    }
+    return out;
+  }
+
   let n = 0;
   const handlers = {
     init: () => ({
@@ -349,7 +478,7 @@
     skill_create: ({ name, description }) => {
       if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name)) throw L('이름은 영어 소문자·숫자·하이픈(-)으로 64자까지 쓸 수 있어요', 'Names use lowercase letters, digits and hyphens (-), up to 64 characters');
       if (lib[name]) throw L(`'${name}' 스킬이 이미 있어요`, `A skill named '${name}' already exists`);
-      lib[name] = { tags: [], favorite: false, updated: Date.now(), files: { 'SKILL.md': md(name, yamlStr(description), L(`# ${name}\n\n## 언제 쓰나요\n\n- 이 스킬이 필요한 상황을 적어 주세요.\n\n## 방법\n\n1. 첫 번째 단계\n2. 두 번째 단계\n`, `# ${name}\n\n## When to use\n\n- Describe when this skill is needed.\n\n## Steps\n\n1. First step\n2. Second step\n`)) } };
+      lib[name] = { tags: [], favorite: false, updated: Date.now(), created: Date.now(), files: { 'SKILL.md': md(name, yamlStr(description), L(`# ${name}\n\n## 언제 쓰나요\n\n- 이 스킬이 필요한 상황을 적어 주세요.\n\n## 방법\n\n1. 첫 번째 단계\n2. 두 번째 단계\n`, `# ${name}\n\n## When to use\n\n- Describe when this skill is needed.\n\n## Steps\n\n1. First step\n2. Second step\n`)) } };
       return { slug: name, snapshot: changed() };
     },
     skill_duplicate: ({ slug }) => {
@@ -365,6 +494,14 @@
       delete lib[slug]; delete man['claude-app'][slug];
       return changed();
     },
+    health_report: () => healthReport(),
+    skill_archive: ({ slugs }) => {
+      const done = [], errors = [];
+      for (const slug of slugs) { try { done.push(archiveSkill(slug)); } catch (e) { errors.push(String(e)); } }
+      if (!done.length && errors.length) throw errors[0];
+      return { archived: done, errors, snapshot: changed(), health: healthReport() };
+    },
+    skill_unarchive: ({ slug }) => { const restored = unarchiveSkill(slug); return { restored, snapshot: changed(), health: healthReport() }; },
     skill_meta: ({ slug, tags, favorite }) => {
       const s = need(slug);
       if (tags) s.tags = [...new Set(tags.map(t => t.trim()).filter(Boolean))].sort();

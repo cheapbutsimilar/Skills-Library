@@ -2,6 +2,7 @@
 
 use skillslib_core::tr;
 use crate::updater::UpdateInfo;
+use skillslib_core::health::transcripts::{LogEnv, ScanCache};
 use skillslib_core::library::Library;
 use skillslib_core::ops::Ctx;
 use skillslib_core::settings::{self, Settings};
@@ -41,6 +42,10 @@ pub struct AppState {
     pub first_run: bool,
     /// 첫 실행 때 설치 위치에서 가져온 스킬 수 (환영 안내용)
     pub first_imported: AtomicUsize,
+    /// 에이전트 로그 위치 (건강 리포트의 발동 횟수용)
+    pub log_env: LogEnv,
+    /// 로그 파일별 읽은 결과. 안 바뀐 파일은 다시 읽지 않아요.
+    pub health_cache: Mutex<ScanCache>,
 }
 
 impl AppState {
@@ -53,6 +58,7 @@ impl AppState {
             default_library: data.join("library"),
             data,
         };
+        let log_env = LogEnv::from_os(home.clone());
         let env = Env::from_os(home);
         let first_run = !paths.settings.exists() && !atomic::backup_path(&paths.settings).exists();
         let stored = atomic::read_json_value(&paths.settings);
@@ -82,6 +88,8 @@ impl AppState {
             update: Mutex::new(None),
             first_run,
             first_imported: AtomicUsize::new(0),
+            log_env,
+            health_cache: Mutex::new(ScanCache::default()),
         };
         if first_run || added {
             let _ = st.save_settings();

@@ -11,6 +11,8 @@ use serde::Serialize;
 use serde_json::Value;
 use skillslib_core::library::SkillDetail;
 use skillslib_core::cleanup;
+use skillslib_core::health::{self, archive, transcripts, HealthReport};
+use skillslib_core::library::Library;
 use skillslib_core::ops;
 use skillslib_core::settings::{self, Settings};
 use skillslib_core::skill;
@@ -198,6 +200,79 @@ pub async fn skill_delete(app: AppHandle, st: State<'_, AppState>, slug: String,
         return Err(e.clone());
     }
     Ok(snap)
+}
+
+/// 스킬 건강 리포트를 만들어요: 컨텍스트 고정비(추정) + 로컬 에이전트 로그에서 읽은 발동 횟수.
+/// 로그는 읽기만 하고, 어디로도 보내지 않아요.
+fn health_build(st: &AppState) -> HealthReport {
+    let s = st.settings();
+    let cfg = health::Config::from(&s.health);
+    let now = fsutil::now_ms();
+    // 로그 읽기는 오래 걸릴 수 있어서 상태 잠금 밖에서 해요.
+    let usage = {
+        let mut cache = st.health_cache.lock().unwrap_or_else(|e| e.into_inner());
+        transcripts::scan(&transcripts::adapters(), &st.log_env, now, health::lookback_days(&cfg), &mut cache)
+    };
+    let cached = st.lock().snapshot.clone();
+    let snap = cached.unwrap_or_else(|| st.refresh());
+    let archived = archive::list(&Library::new(st.library_dir(&s)));
+    let g = st.lock();
+    health::build(&snap, &g.manifest, &usage, archived, &cfg, &st.env, now)
+}
+
+#[tauri::command]
+pub async fn health_report(st: State<'_, AppState>) -> Res<HealthReport> {
+    Ok(health_build(&st))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchiveResult {
+    pub archived: Vec<archive::Archived>,
+    pub errors: Vec<String>,
+    pub snapshot: Snapshot,
+    pub health: HealthReport,
+}
+
+/// 스킬을 보관해요 (지우지 않고 라이브러리의 `_archive/`로 옮겨요). 설치본은 이 앱이 설치했고 바뀌지 않은 것만 휴지통으로 옮겨요.
+#[tauri::command]
+pub async fn skill_archive(app: AppHandle, st: State<'_, AppState>, slugs: Vec<String>) -> Res<ArchiveResult> {
+    let (archived, errors) = st.with_ops(|ctx, targets, _| {
+        let (mut done, mut errs) = (Vec::new(), Vec::new());
+        for slug in &slugs {
+            match archive::archive(ctx, slug, targets) {
+                Ok(a) => {
+                    errs.extend(a.errors.iter().cloned());
+                    done.push(a);
+                }
+                Err(e) => errs.push(e),
+            }
+        }
+        (done, errs)
+    });
+    let snapshot = emit_snapshot(&app);
+    if archived.is_empty() {
+        if let Some(e) = errors.first() {
+            return Err(e.clone());
+        }
+    }
+    Ok(ArchiveResult { archived, errors, snapshot, health: health_build(&st) })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnarchiveResult {
+    pub restored: archive::Restored,
+    pub snapshot: Snapshot,
+    pub health: HealthReport,
+}
+
+/// 보관한 스킬을 라이브러리로 되돌리고, 보관할 때 치운 설치 위치 중 비어 있는 곳에 다시 설치해요.
+#[tauri::command]
+pub async fn skill_unarchive(app: AppHandle, st: State<'_, AppState>, slug: String) -> Res<UnarchiveResult> {
+    let restored = st.with_ops(|ctx, targets, _| archive::unarchive(ctx, &slug, targets));
+    let snapshot = emit_snapshot(&app);
+    Ok(UnarchiveResult { restored: restored?, snapshot, health: health_build(&st) })
 }
 
 #[tauri::command]

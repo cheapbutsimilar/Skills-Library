@@ -45,6 +45,7 @@ async function waitUp(url, ms = 120000) {
       ['share', 'dark', s => { s.goto('library'); setTimeout(() => s.openShare(), 50); setTimeout(() => { const b = document.querySelector('[data-act="shareNow"]'); if (b) b.click(); }, 250); }, 1600],
       ['cleanup', 'dark', s => s.openCleanup()],
       ['targets', 'dark', s => s.goto('targets')],
+      ['health', 'dark', s => s.goto('health')],
       ['look', 'dark', s => s.goto('look')],
       ['alerts', 'dark', s => s.goto('alerts')],
       ['general', 'dark', s => s.goto('general')],
