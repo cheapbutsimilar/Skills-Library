@@ -11,5 +11,8 @@ serde_json = "1"
 serde_yaml = "0.9"
 sha2 = "0.10"
 zip = { version = "2", default-features = false, features = ["deflate"] }
+# 보안 검사: mcp-firewall의 JS 정규식을 그대로 읽는 ECMAScript 호환 엔진, gzip·zlib 풀기
+regress = "0.12"
+flate2 = "1"
 
 [dev-dependencies]

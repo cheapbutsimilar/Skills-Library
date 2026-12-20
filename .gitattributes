@@ -1,0 +1,2 @@
+# 보안 검사 픽스처는 숨긴 글자·줄바꿈까지 바이트 그대로여야 해요.
+crates/core/tests/fixtures/** -text
