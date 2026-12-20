@@ -44,6 +44,8 @@ Claude · Claude Code · Codex · Gemini CLI · Grok Build · Antigravity · Cur
 - **GitHub에서 가져오기** — 저장소나 하위 폴더 주소(`https://github.com/owner/repo`, `…/tree/branch/path`)를 붙여 넣으면
   `SKILL.md`가 있는 폴더를 내려받아 검사한 뒤 라이브러리에 바로 넣어요. 폴더·ZIP·`.skill` 파일은 물론 `.md` 파일 하나만으로도 가져올 수 있고(머리말이 없으면 파일 이름·첫 문단으로 채워요), 창에 끌어다 놓아도 돼요.
   처음 켜면 이미 설치된 스킬을 라이브러리로 복사해 와요(원본은 그대로).
+- **가져오기·설치 전 보안 검사** — 모든 스킬을 앱에 내장된 [mcp-firewall](https://github.com/cheapbutsimilar/mcp-firewall)의 Rust 포팅(엔진 6개 · 룰 62개, Node.js 불필요)으로
+  정적 검사해서 **SAFE / CAUTION / BLOCK**과 0~100 위험 점수로 판정해요. [보안 검사](#보안-검사)를 보세요.
 - **공유 코드로 주고받기** — 스킬 일부나 라이브러리 전체를 골라 **공유**를 누르면 `AB3K9MZ` 같은 7자리 코드와 링크가 나와요.
   다른 컴퓨터에서는 **가져오기**에 코드나 링크를 붙여 넣기만 하면 같은 스킬이 그 라이브러리에 들어와요.
   검사·중복 처리는 ZIP 가져오기와 똑같고, 묶음은 2MB까지·30일 뒤 자동 만료예요.
@@ -117,6 +119,28 @@ Claude · Claude Code · Codex · Gemini CLI · Grok Build · Antigravity · Cur
 화면의 표는 고정비·30일·90일 발동·마지막 발동·상태로 정렬할 수 있어요.
 추정식, 로그 형식, 제한은 [docs/SKILL-HEALTH.md](docs/SKILL-HEALTH.md)에 있어요.
 
+## 보안 검사
+
+스킬은 에이전트가 그대로 따르는 지시와 스크립트라서, 에이전트에 닿기 전에 앱이 먼저 검사해요.
+검사 엔진은 [mcp-firewall](https://github.com/cheapbutsimilar/mcp-firewall) v0.1.0을 Rust로 옮겨 앱에 넣은 거예요. 따로 설치할 것이 없고, 스킬 안의 어떤 것도 실행하지 않으며,
+파일 내용은 컴퓨터 밖으로 나가지 않아요 (GitHub에서 가져올 때만 GitHub API에 저장소 공개 정보를 물어봐요).
+
+- **엔진 6개, 룰 62개** — 프롬프트 인젝션·숨긴 지시, 난독화, 설치 훅·공급망, 정보 유출, 셸 실행·격리 우회,
+  신뢰 신호(저장소 나이·스타·라이선스 … — GitHub에서 가져올 때).
+- **판정** — 위험 점수 0~100: **SAFE**(0~9), **CAUTION**(10~49), **BLOCK**(50~100). 치명 등급이 하나라도 나오면 BLOCK이에요.
+- **가져오기 게이트** — GitHub 주소, 폴더, ZIP / `.skill`, `.md` 파일 하나, 끌어다 놓기, 공유 코드 모두 저장하기 직전에 검사해요.
+  SAFE는 바로 들어와요. CAUTION은 탐지 내용을 보여주고 확인을 받아요.
+  BLOCK은 기본으로 막고 근거(파일 · 줄 · 룰 ID · 설명)를 보여줘요. 그래도 가져오려면 체크박스로 한 번 더 확인해야 해요.
+- **설치 게이트** — 마지막 검사가 BLOCK인 스킬을 에이전트에 설치하거나 Claude 앱용 ZIP으로 내보내려 하면 같은 경고와 체크박스가 먼저 떠요.
+  전체 설치, 업데이트 모두 적용, 자동 동기화는 BLOCK 스킬을 건너뛰고 어떤 스킬인지 알려줘요.
+- **배지와 근거** — 스킬 카드와 스킬 화면에 판정과 점수가 보여요. 누르면 탐지 건마다 룰, 파일과 줄, 걸린 글자, 왜 위험한지,
+  어떻게 고치는지를 보여주고, 고친 뒤에는 **재스캔**을 눌러 다시 검사해요. 내용이 바뀐 스킬은 백그라운드에서 다시 검사해요.
+
+이미 컴퓨터에 있던 스킬(첫 실행 때 가져오기, 설치 위치에서 가져오기, 고친 설치본 가져오기)은 막지 않아요. 가져온 직후에 검사해서 배지를 달아요.
+정적 검사는 위험을 줄여 주지만 보증은 아니에요 — 설치하는 스킬은 직접 한 번 읽어 보세요.
+
+`cargo test --workspace`는 엔진과 함께 옮겨 온 원본의 룰 케이스와 픽스처(`crates/core/tests/fixtures/mcp-firewall` — 읽기만 하는 무해한 본보기)를 돌려요.
+
 ## 개발
 
 필요한 것: Rust(stable), Node 22, 그리고 리눅스라면 Tauri 시스템 라이브러리
@@ -163,7 +187,7 @@ npm run build:mac      # Mac에서 유니버설 .app + .dmg 만들기 (rustup ta
 ```
 
 UI 작업은 Tauri 없이 브라우저 미리보기에서 해요. `scripts/mock-api.js`가 앱과 같은 모양의 가짜 브리지를 줘요.
-미리보기 주소 뒤에 `?lang=ko`, `?mode=light`, `?preset=forest`, `?empty=1`, `?welcome=1`, `?update=1`을 붙여 여러 상태를 볼 수 있어요.
+미리보기 주소 뒤에 `?lang=ko`, `?mode=light`, `?preset=forest`, `?empty=1`, `?welcome=1`, `?update=1`, `?importsec=caution|block`을 붙여 여러 상태를 볼 수 있어요.
 
 ### 번역
 
@@ -174,9 +198,9 @@ Rust에서 보내는 메시지는 `tr!("한국어", "English")`로 써요. 영�
 
 ```
 crates/core/        순수 로직 + 단위 테스트 (SKILL.md 파싱·검사, 라이브러리, 설치·동기화, 설정, ZIP,
-                    GitHub 가져오기, 차이 비교, 스킬 건강 리포트, 다국어 메시지)
+                    GitHub 가져오기, 차이 비교, 스킬 건강 리포트, 보안 검사(mcp-firewall 포팅), 다국어 메시지)
 crates/devserver/   브라우저 미리보기 서버
-src-tauri/src/      앱 뼈대: 명령, 트레이, 창, 단축키, 워커, 자동 업데이트, GitHub 내려받기
+src-tauri/src/      앱 뼈대: 명령, 트레이, 창, 단축키, 워커, 자동 업데이트, GitHub 내려받기, 보안 게이트
 ui/shared/          tokens.css, theme.js, i18n.js + i18n-en.js, util.js, icons.js, logos.js, bridge.js
 ui/dashboard/       대시보드 (개요 · 라이브러리 · 스킬 · 설치 위치 · 스킬 건강 · 테마 · 알림·단축키 · 일반)
 scripts/            mock-api.js, preview.js, demo-gif.js, check-ui.js, make-icons.py, make-logos.js

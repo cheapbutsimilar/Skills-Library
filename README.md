@@ -44,6 +44,8 @@ Once installed, the app keeps itself up to date on both platforms. Installers ar
 - **Import from GitHub** — paste a repository or folder URL (`https://github.com/owner/repo` or `…/tree/branch/path`).
   Every folder with a `SKILL.md` is downloaded, validated and added to the library. Folders, ZIP and `.skill` files work too, and so does a single `.md` file (missing frontmatter is filled in from the file name and first paragraph) —
   even by drag and drop. On first launch, skills that are already installed are copied into the library (originals untouched).
+- **Security scan before import and install** — every skill is statically scanned by a built-in Rust port of [mcp-firewall](https://github.com/cheapbutsimilar/mcp-firewall)
+  (6 engines · 62 rules, no Node.js needed) and rated **SAFE / CAUTION / BLOCK** with a 0–100 risk score. See [Security scan](#security-scan).
 - **Share with a code** — pick some skills or the whole library and press **Share**: you get a 7-character code like `AB3K9MZ`
   and a link. On another computer, paste either one into **Import** and the same skills land in that library — validation and
   duplicate handling work exactly like a ZIP import. Bundles hold up to 2 MB and expire after 30 days.
@@ -117,6 +119,30 @@ If your paths differ, use **Locations › Change path**. **Add project** lets yo
 The table on the page sorts by fixed cost, 30/90-day invocations, last use or status.
 Formula, log-format details and limits are in [docs/SKILL-HEALTH.md](docs/SKILL-HEALTH.md).
 
+## Security scan
+
+Skills are instructions and scripts an agent will follow, so the app checks them before they get near one.
+The scanner is a Rust port of [mcp-firewall](https://github.com/cheapbutsimilar/mcp-firewall) v0.1.0 compiled into the app: nothing extra to install, nothing in the skill is executed,
+and no file content leaves your computer (a GitHub import only asks the GitHub API for the repository's public metadata).
+
+- **Six engines, 62 rules** — prompt injection and hidden instructions, obfuscation, install hooks and supply chain, exfiltration,
+  shell execution and sandbox escape, and trust signals (repository age, stars, license … — for GitHub imports).
+- **Verdict** — a 0–100 risk score: **SAFE** (0–9), **CAUTION** (10–49), **BLOCK** (50–100). Any critical finding is a BLOCK.
+- **Import gate** — GitHub URLs, folders, ZIP / `.skill` files, single `.md` files, drag and drop and share codes are scanned
+  before anything is saved. SAFE goes straight in. CAUTION shows the findings and waits for you to confirm.
+  BLOCK is held back by default and shows the evidence (file · line · rule ID · why); importing anyway takes an explicit checkbox.
+- **Install gate** — installing a skill whose last scan is BLOCK (to an agent, or as a ZIP for the Claude app) shows the same
+  warning and checkbox first. Bulk install, *apply all updates* and auto sync skip BLOCK skills and tell you which ones.
+- **Badges and evidence** — every skill card and skill page shows the verdict and score. Click it to see each finding
+  (rule, file and line, the matched text, why it matters, how to fix it) and press **Rescan** after editing.
+  Skills are rescanned in the background whenever their content changes.
+
+Skills that were already on your machine (the first-launch import, importing from an install location, pulling an edited copy)
+are not held back; they are scanned right afterwards and get a badge. A static scan lowers risk but is not a guarantee — still read what you install.
+
+`cargo test --workspace` runs the upstream rule cases and fixtures, ported with the engine
+(`crates/core/tests/fixtures/mcp-firewall` — inert samples that are only ever read).
+
 ## Development
 
 Requirements: Rust (stable), Node 22, and on Linux the Tauri system libraries
@@ -159,7 +185,7 @@ npm run build:mac      # on a Mac: universal .app + .dmg (rustup target add aarc
 ```
 
 UI work happens in the browser preview without Tauri: `scripts/mock-api.js` provides a fake bridge with the same shape as the app.
-Append `?lang=en|ko`, `?mode=light`, `?preset=forest`, `?empty=1`, `?welcome=1` or `?update=1` to the preview URL to see other states.
+Append `?lang=en|ko`, `?mode=light`, `?preset=forest`, `?empty=1`, `?welcome=1`, `?update=1` or `?importsec=caution|block` to the preview URL to see other states.
 
 ### Translations
 
@@ -170,9 +196,9 @@ messages from Rust use `tr!("한국어", "English")`. `npm run lint` fails if a 
 
 ```
 crates/core/        pure logic + unit tests (SKILL.md parsing and checks, library, install/sync, settings, ZIP,
-                    GitHub URL import, diff, skill health report, i18n)
+                    GitHub URL import, diff, skill health report, security scan (mcp-firewall port), i18n)
 crates/devserver/   browser preview server
-src-tauri/src/      app shell: commands, tray, windows, hotkeys, workers, updater, GitHub download
+src-tauri/src/      app shell: commands, tray, windows, hotkeys, workers, updater, GitHub download, security gates
 ui/shared/          tokens.css, theme.js, i18n.js + i18n-en.js, util.js, icons.js, logos.js, bridge.js
 ui/dashboard/       dashboard (Overview · Library · Skill · Locations · Skill health · Theme · Alerts & Shortcuts · General)
 scripts/            mock-api.js, preview.js, demo-gif.js, check-ui.js, make-icons.py, make-logos.js

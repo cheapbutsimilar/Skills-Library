@@ -467,3 +467,53 @@ body.mac .win-ctl { display: none; }
 .sg-draft { padding: 12px 14px; border-radius: var(--r); border: 1px solid var(--line); background: var(--bg-input); color: var(--text); font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .sg-trig { margin: 0; padding-left: 18px; color: var(--text-2); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
 .card .center { display: flex; justify-content: center; padding-bottom: 8px; }
+
+/* 보안 검사 — 배지, 근거 대화상자 */
+.tag.sec { gap: 4px; font-weight: 500; }
+.tag.sec[data-act] { cursor: pointer; }
+.tag.sec[data-act]:hover { filter: brightness(1.12); }
+.tag.sec .ic { width: 13px; height: 13px; flex: none; }
+.tag.sec b { font-weight: 600; letter-spacing: 0.02em; font-size: 10.5px; }
+.tag.sec .num { opacity: 0.85; }
+.tag.safe { background: var(--ok-soft); color: var(--ok); }
+.tag .num { font-variant-numeric: tabular-nums; }
+.hline.sec .btn { margin-left: 2px; }
+.modal.sec-modal { width: min(720px, calc(100vw - 48px)); max-height: calc(100vh - 80px); display: flex; flex-direction: column; }
+.sec-modal > * { flex: none; }
+.sec-modal .btns { align-items: center; }
+.sec-modal .d-top h3 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sec-modal > .sec-body { flex: 0 1 auto; }
+.sec-body { overflow: auto; min-height: 0; display: grid; gap: 12px; align-content: start; padding-right: 2px; }
+.sec-sum { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--r); border: 1px solid var(--line-strong); background: var(--bg); }
+.sec-sum > .ic { width: 20px; height: 20px; flex: none; }
+.sec-sum.sev-safe > .ic, .sec-sum.sev-safe .sec-v b { color: var(--ok); }
+.sec-sum.sev-warn > .ic, .sec-sum.sev-warn .sec-v b { color: var(--warn); }
+.sec-sum.sev-crit > .ic, .sec-sum.sev-crit .sec-v b { color: var(--crit); }
+.sec-v { display: grid; gap: 1px; min-width: 76px; }
+.sec-v b { font-size: 14px; letter-spacing: 0.03em; }
+.sec-v span { color: var(--text-3); font-size: 11.5px; }
+.sec-sum .meter { flex: 1; height: 6px; border-radius: 3px; background: var(--bg-hover); overflow: hidden; }
+.sec-sum .meter i { display: block; height: 100%; border-radius: 3px; background: var(--text-3); }
+.sec-sum.sev-safe .meter i { background: var(--ok); }
+.sec-sum.sev-warn .meter i { background: var(--warn); }
+.sec-sum.sev-crit .meter i { background: var(--crit); }
+.sec-score { display: flex; align-items: baseline; gap: 4px; color: var(--text-3); font-size: 11.5px; }
+.sec-score b { color: var(--text); font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+.modal p.sec-lead { font-size: 12.5px; }
+.sec-list { display: grid; gap: 8px; }
+.sec-f { display: grid; gap: 7px; padding: 10px 12px; border: 1px solid var(--line-strong); border-left-width: 3px; border-radius: var(--r); background: var(--bg); }
+.sec-f.sev-crit { border-left-color: var(--crit); }
+.sec-f.sev-warn { border-left-color: var(--warn); }
+.sec-fh { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
+.sec-fh .tag { height: 20px; padding: 0 7px; font-size: 11px; }
+.sec-fh .tag.muted { padding: 0; }
+.sec-id { color: var(--text-3); font-size: 11.5px; }
+.sec-where { color: var(--text-2); font-size: 11.5px; overflow-wrap: anywhere; }
+.sec-snip { margin: 0; padding: 7px 10px; border-radius: 7px; background: var(--bg-sunken); border: 1px solid var(--line); color: var(--text); font-family: var(--mono); font-size: 11.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 96px; overflow: auto; }
+.modal .sec-f p { font-size: 12.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.modal .sec-f p.note { font-size: 12px; color: var(--text-3); }
+.sec-f p.note b { margin-right: 6px; color: var(--text-2); font-weight: 600; }
+.sec-foot { display: grid; gap: 8px; }
+.sec-foot .tag { gap: 6px; }
+.sec-foot .tag .num { color: var(--text-3); }
+.sec-foot .tag.attn .num { color: inherit; }
