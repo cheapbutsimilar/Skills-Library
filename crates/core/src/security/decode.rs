@@ -81,8 +81,8 @@ fn hex_val(b: u8) -> Option<u8> {
 fn from_hex(s: &str) -> Vec<u8> {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len() / 2);
-    for pair in b.chunks_exact(2) {
-        match (hex_val(pair[0]), hex_val(pair[1])) {
+    for &[hi, lo] in b.as_chunks::<2>().0 {
+        match (hex_val(hi), hex_val(lo)) {
             (Some(h), Some(l)) => out.push(h << 4 | l),
             _ => break,
         }
