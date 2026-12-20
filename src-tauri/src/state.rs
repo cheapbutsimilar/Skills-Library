@@ -1,6 +1,7 @@
 //! AppState: 설정·설치 기록·스냅샷을 Mutex 하나로 들고 있어요. 저장은 모두 원자적으로 해요.
 
 use skillslib_core::tr;
+use crate::security::Security;
 use crate::updater::UpdateInfo;
 use skillslib_core::health::transcripts::{LogEnv, ScanCache};
 use skillslib_core::library::Library;
@@ -46,6 +47,8 @@ pub struct AppState {
     pub log_env: LogEnv,
     /// 로그 파일별 읽은 결과. 안 바뀐 파일은 다시 읽지 않아요.
     pub health_cache: Mutex<ScanCache>,
+    /// 스킬별 마지막 보안 검사 결과와, 확인을 기다리는 가져오기
+    pub security: Security,
 }
 
 impl AppState {
@@ -79,6 +82,7 @@ impl AppState {
         }
         let manifest: Manifest = atomic::read_json(&paths.manifest).unwrap_or_default();
         let _ = std::fs::remove_dir_all(&paths.tmp);
+        let security = Security::load(&paths.data);
         let st = AppState {
             paths,
             env,
@@ -90,6 +94,7 @@ impl AppState {
             first_imported: AtomicUsize::new(0),
             log_env,
             health_cache: Mutex::new(ScanCache::default()),
+            security,
         };
         if first_run || added {
             let _ = st.save_settings();
@@ -145,17 +150,18 @@ impl AppState {
         self.save_manifest_locked(&g);
     }
 
-    /// 스냅샷을 새로 만들어요.
+    /// 스냅샷을 새로 만들어요. 스킬마다 마지막 보안 검사 요약도 붙여요.
     pub fn refresh(&self) -> Snapshot {
         let mut g = self.lock();
         let s = g.settings.clone();
         let lib = Library::new(self.library_dir(&s));
         let _ = std::fs::create_dir_all(&lib.dir);
         let resolved = self.resolved(&s);
-        let (snap, changed) = snapshot::build(&lib, &resolved, &mut g.manifest, &self.env);
+        let (mut snap, changed) = snapshot::build(&lib, &resolved, &mut g.manifest, &self.env);
         if changed {
             self.save_manifest_locked(&g);
         }
+        self.security.annotate(&mut snap);
         g.fingerprint = fsutil::fingerprint(&self.roots(&s));
         g.snapshot = Some(snap.clone());
         snap

@@ -5,6 +5,7 @@ mod commands;
 mod github;
 mod hotkeys;
 mod menu;
+mod security;
 mod share;
 mod state;
 mod tray_icon;
@@ -50,6 +51,8 @@ pub fn run() {
             apply::on_start(&handle, &st.settings());
             workers::check_external(&handle);
             workers::start(&handle);
+            // 아직 검사하지 않은 스킬은 백그라운드에서 보안 검사해요.
+            security::kick(&handle);
             Ok(())
         })
         .on_window_event(|win, ev| {
@@ -82,7 +85,10 @@ pub fn run() {
                     let paths = paths.clone();
                     std::thread::spawn(move || {
                         let r = commands::import_paths_inner(&app, &paths);
-                        let _ = app.emit("event", serde_json::json!({ "type": "imported", "slugs": r.slugs, "errors": r.errors }));
+                        let _ = app.emit(
+                            "event",
+                            serde_json::json!({ "type": "imported", "slugs": r.slugs, "errors": r.errors, "pending": r.pending }),
+                        );
                     });
                 }
                 _ => {}
@@ -119,6 +125,10 @@ pub fn run() {
             commands::import_github,
             commands::share_upload,
             commands::import_share,
+            commands::import_confirm,
+            commands::import_discard,
+            commands::scan_skill_security,
+            commands::security_report,
             commands::diff,
             commands::install_all,
             commands::install_library,

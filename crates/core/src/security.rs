@@ -37,7 +37,7 @@ mod verdict;
 mod tests;
 
 pub use files::{
-    load_directory, load_single_file, make_file, LoadNotes, LoadResult, ScanFile, MAX_FILES, MAX_FILE_BYTES,
+    load_directory, load_single_file, load_skill_dir, make_file, LoadNotes, LoadResult, ScanFile, MAX_FILES, MAX_FILE_BYTES,
     MAX_TOTAL_BYTES,
 };
 pub use tables::RULE_META;
@@ -448,6 +448,13 @@ pub fn evaluate(input: &AnalysisInput, notes: LoadNotes) -> ScanReport {
 pub fn scan_path(path: &Path, github: Option<&GitHubMeta>) -> io::Result<ScanReport> {
     let meta = std::fs::metadata(path)?;
     let loaded = if meta.is_dir() { load_directory(path) } else { load_single_file(path, None)? };
+    let input = AnalysisInput { files: &loaded.files, github, registry: None, now_ms: now_ms() };
+    Ok(evaluate(&input, loaded.notes))
+}
+
+/// 스킬 폴더를 검사해요. 가져오기·설치 때 복사되는 파일을 빠짐없이 봐요 ([`load_skill_dir`]).
+pub fn scan_skill_dir(dir: &Path, github: Option<&GitHubMeta>) -> io::Result<ScanReport> {
+    let loaded = load_skill_dir(dir)?;
     let input = AnalysisInput { files: &loaded.files, github, registry: None, now_ms: now_ms() };
     Ok(evaluate(&input, loaded.notes))
 }

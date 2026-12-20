@@ -3,7 +3,7 @@
 //! 결과는 검사한 내용의 해시와 함께 둬요. 스킬 내용이 바뀌었거나 룰이 바뀌었으면
 //! 그 결과는 더 이상 믿지 않고 다시 검사해요.
 
-use super::{scan_path, GitHubMeta, ScanReport, Verdict, RULES_VERSION};
+use super::{scan_skill_dir, GitHubMeta, ScanReport, Verdict, RULES_VERSION};
 use crate::snapshot::Snapshot;
 use crate::{atomic, fsutil};
 use serde::{Deserialize, Serialize};
@@ -63,7 +63,7 @@ impl Record {
 /// 스킬 폴더를 지금 검사해서 기록으로 만들어요. 읽기만 하고, 아무것도 실행하지 않아요.
 pub fn scan_dir(dir: &Path, github: Option<&GitHubMeta>) -> io::Result<Record> {
     let hash = fsutil::hash_dir(dir)?;
-    let report = scan_path(dir, github)?;
+    let report = scan_skill_dir(dir, github)?;
     let mut record = Record::new(hash, report, fsutil::now_ms());
     record.github = github.cloned();
     Ok(record)

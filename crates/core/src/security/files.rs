@@ -358,6 +358,48 @@ pub fn load_directory(root: &Path) -> LoadResult {
     LoadResult { files: walk.files, notes: walk.notes }
 }
 
+/// 스킬 폴더를 **라이브러리가 보는 그대로** 읽어요: 가져오기·설치 때 복사되는 파일
+/// ([`crate::fsutil::list_files`])을 빠짐없이 봐요. [`load_directory`]는 원본처럼 `venv` 같은
+/// 폴더를 건너뛰지만, 스킬에서는 그 안의 파일도 에이전트에 그대로 설치되니까 함께 검사해요.
+pub fn load_skill_dir(root: &Path) -> io::Result<LoadResult> {
+    let mut rels = crate::fsutil::list_files(root)?;
+    // 원본과 같은 순서 (폴더마다 이름순으로 내려가기).
+    rels.sort_by(|a, b| {
+        let (mut x, mut y) = (a.split('/'), b.split('/'));
+        loop {
+            match (x.next(), y.next()) {
+                (Some(p), Some(q)) if p == q => continue,
+                (Some(p), Some(q)) => return name_order(p, q),
+                (None, Some(_)) => return Ordering::Less,
+                (Some(_), None) => return Ordering::Greater,
+                (None, None) => return Ordering::Equal,
+            }
+        }
+    });
+    let mut files = Vec::new();
+    let mut notes = LoadNotes::default();
+    let mut total = 0u64;
+    for rel in rels {
+        if files.len() >= MAX_FILES || total >= MAX_TOTAL_BYTES {
+            notes.capped = true;
+            break;
+        }
+        let abs = crate::fsutil::join_rel(root, &rel);
+        match (fs::metadata(&abs), read_capped(&abs)) {
+            (Ok(meta), Ok(buf)) => {
+                let mut file = make_file(&rel, &buf);
+                file.size = meta.len();
+                file.truncated = meta.len() > MAX_FILE_BYTES as u64;
+                total += buf.len() as u64;
+                files.push(file);
+            }
+            _ => notes.unreadable.push(rel),
+        }
+    }
+    notes.truncated = files.iter().filter(|f| f.truncated && f.kind != FileKind::Binary).count() as u32;
+    Ok(LoadResult { files, notes })
+}
+
 /// 파일 하나를 읽어요. `display`는 그 파일이 알려진 경로예요 (`.claude/commands/` 같은
 /// 폴더 맥락이 폴더 검사 때와 똑같이 분류에 쓰이도록 남겨 둬요).
 pub fn load_single_file(path: &Path, display: Option<&str>) -> io::Result<LoadResult> {
