@@ -14,6 +14,7 @@
 //! - [`share`] — 공유 코드·링크로 라이브러리 주고받기 (ZIP 묶기·코드 읽기)
 //! - [`diff`] — 라이브러리 원본과 설치본 비교
 //! - [`health`] — 스킬 건강 리포트: 컨텍스트 고정비(추정)·실제 발동 횟수·죽은 스킬 보관
+//! - [`security`] — 설치 전 보안 검사 (mcp-firewall의 6대 엔진·62개 룰을 Rust로 옮긴 것)
 //! - [`i18n`] — 영어·한국어 메시지
 
 #[macro_use]
@@ -26,6 +27,7 @@ pub mod fsutil;
 pub mod health;
 pub mod library;
 pub mod ops;
+pub mod security;
 pub mod settings;
 pub mod share;
 pub mod skill;

@@ -14,3 +14,8 @@ lto = true
 codegen-units = 1
 strip = true
 panic = "abort"
+
+# 보안 검사의 정규식 엔진은 줄마다 수백 번 돌아요. 최적화 없이는 수십 배 느려서
+# (개발 빌드로 2MB 파일에 몇 분) 개발·테스트 빌드에서도 이 크레이트만 최적화해요.
+[profile.dev.package.regress]
+opt-level = 3

@@ -6,6 +6,7 @@
 use skillslib_core::tr;
 use crate::state::AppState;
 use crate::updater::{self, UpdateInfo};
+use crate::security::{self, PendingView, ReportView};
 use crate::{apply, github, hotkeys, menu, windows};
 use serde::Serialize;
 use serde_json::Value;
@@ -32,6 +33,8 @@ pub fn emit_snapshot(app: &AppHandle) -> Snapshot {
     let snap = st.refresh();
     crate::tray_icon::update(app, &snap.counts);
     let _ = app.emit("snapshot", &snap);
+    // 새로 생겼거나 내용이 바뀐 스킬은 백그라운드에서 보안 검사하고, 끝나면 스냅샷을 다시 보내요.
+    security::kick(app);
     snap
 }
 
@@ -48,10 +51,15 @@ fn auto_sync(st: &AppState, slugs: &[String]) -> (Vec<String>, Vec<String>) {
     if !st.settings().auto_sync {
         return (vec![], vec![]);
     }
-    st.with_ops(|ctx, targets, _| {
-        let (done, errs) = ops::push_updates(ctx, slugs, targets);
-        (done.into_iter().map(|(_, t)| t).collect(), errs)
-    })
+    // 방금 고친 내용이 BLOCK 판정이면 설치본으로 퍼뜨리지 않아요.
+    let blocked = st.security.blocked_among(&st.library(), slugs);
+    let allowed: Vec<String> = slugs.iter().filter(|s| !blocked.contains(s)).cloned().collect();
+    let (done, mut errs) = st.with_ops(|ctx, targets, _| {
+        let (done, errs) = ops::push_updates(ctx, &allowed, targets);
+        (done.into_iter().map(|(_, t)| t).collect::<Vec<String>>(), errs)
+    });
+    errs.extend(blocked.iter().map(|s| security::blocked_message(s)));
+    (done, errs)
 }
 
 #[derive(Serialize)]
@@ -129,7 +137,10 @@ pub struct SaveResult {
 fn finish_save(app: &AppHandle, st: &AppState, slug: String, renamed_from: Option<String>) -> SaveResult {
     let mut errors = Vec::new();
     if let Some(old) = renamed_from {
-        errors.extend(st.with_ops(|ctx, targets, _| ops::follow_rename(ctx, &old, &slug, targets)));
+        st.security.rename(&old, &slug);
+        // 이름과 함께 바뀐 내용이 BLOCK 판정이면 새 이름으로 설치하지 않아요 (설치 게이트).
+        let blocked = !st.security.blocked_among(&st.library(), std::slice::from_ref(&slug)).is_empty();
+        errors.extend(st.with_ops(|ctx, targets, _| ops::follow_rename(ctx, &old, &slug, targets, blocked)));
     }
     let (synced, errs) = auto_sync(st, std::slice::from_ref(&slug));
     errors.extend(errs);
@@ -305,8 +316,20 @@ pub async fn file_delete(app: AppHandle, st: State<'_, AppState>, slug: String, 
     Ok(finish_save(&app, &st, slug, None))
 }
 
+/// 스킬을 설치 위치 하나에 설치·업데이트해요. 마지막 보안 검사 결과가 BLOCK이면 막아요 —
+/// 화면에서 경고를 보고 "그래도 설치"를 고른 경우(`force`)에만 진행해요.
 #[tauri::command]
-pub async fn install(app: AppHandle, st: State<'_, AppState>, slug: String, target: String) -> Res<Snapshot> {
+pub async fn install(
+    app: AppHandle,
+    st: State<'_, AppState>,
+    slug: String,
+    target: String,
+    force: Option<bool>,
+) -> Res<Snapshot> {
+    if let Err(e) = st.security.guard_install(&st.library(), &slug, force.unwrap_or(false)) {
+        emit_snapshot(&app);
+        return Err(e);
+    }
     st.with_ops(|ctx, targets, _| ops::install(ctx, &slug, &find_target(targets, &target)?))?;
     Ok(emit_snapshot(&app))
 }
@@ -339,7 +362,7 @@ pub async fn import_all_external(app: AppHandle) -> Res<ImportResult> {
 pub fn import_all_external_inner(app: &AppHandle) -> ImportResult {
     let st = app.state::<AppState>();
     let (slugs, errors) = st.with_ops(|ctx, targets, _| ops::import_all_external(ctx, targets));
-    ImportResult { slugs, errors, snapshot: emit_snapshot(app) }
+    ImportResult { slugs, errors, pending: vec![], snapshot: emit_snapshot(app) }
 }
 
 #[derive(Serialize)]
@@ -356,10 +379,24 @@ pub async fn sync_all(app: AppHandle, st: State<'_, AppState>) -> Res<SyncResult
 }
 
 pub fn sync_all_inner(app: &AppHandle, st: &AppState) -> SyncResult {
-    let (done, errors) = st.with_ops(|ctx, targets, _| {
-        let slugs = ctx.lib.slugs();
-        ops::push_updates(ctx, &slugs, targets)
+    let lib = st.library();
+    // BLOCK 판정을 받은 스킬은 업데이트를 퍼뜨리지 않고 알려 줘요.
+    let blocked = st.security.blocked_among(&lib, &lib.slugs());
+    let (done, mut errors, held) = st.with_ops(|ctx, targets, _| {
+        let slugs: Vec<String> = ctx.lib.slugs().into_iter().filter(|s| !blocked.contains(s)).collect();
+        let (done, errors) = ops::push_updates(ctx, &slugs, targets);
+        let held: Vec<String> = blocked
+            .iter()
+            .filter(|s| {
+                targets.iter().filter(|r| r.target.enabled).any(|r| {
+                    matches!(ops::current_status(ctx, s, r), Ok(skillslib_core::sync::Status::LibraryNewer))
+                })
+            })
+            .cloned()
+            .collect();
+        (done, errors, held)
     });
+    errors.extend(held.iter().map(|s| security::blocked_message(s)));
     SyncResult { done: done.len(), errors, snapshot: emit_snapshot(app) }
 }
 
@@ -368,19 +405,9 @@ pub fn sync_all_inner(app: &AppHandle, st: &AppState) -> SyncResult {
 pub struct ImportResult {
     pub slugs: Vec<String>,
     pub errors: Vec<String>,
+    /// 보안 검사에서 CAUTION · BLOCK을 받아 사용자 확인을 기다리는 스킬 (아직 가져오지 않았어요)
+    pub pending: Vec<PendingView>,
     snapshot: Snapshot,
-}
-
-fn import_roots(lib: &skillslib_core::library::Library, roots: &[PathBuf], label: &str) -> (Vec<String>, Vec<String>) {
-    let mut slugs = Vec::new();
-    let mut errors = Vec::new();
-    for r in roots {
-        match lib.import_dir(r, None) {
-            Ok(s) => slugs.push(s),
-            Err(e) => errors.push(format!("{label}: {e}")),
-        }
-    }
-    (slugs, errors)
 }
 
 /// GitHub 저장소·하위 폴더 URL에서 스킬을 받아 검사하고 라이브러리에 넣어요.
@@ -407,10 +434,88 @@ pub async fn import_github(app: AppHandle, url: String) -> Res<ImportResult> {
             }
         });
     }
-    let (slugs, mut errors) = import_roots(&st.library(), &roots, &f.label);
-    errors.extend(skipped);
+    // 저장소 평판(만든 날·별·커밋 수…)도 같이 봐요. 못 받아 오면 그 엔진만 건너뛰어요.
+    let meta = github::fetch_meta(&url).await;
+    let mut g = st.security.import_roots(&tmp, &st.library(), &roots, &f.label, meta.as_ref());
+    g.errors.extend(skipped);
     cleanup();
-    Ok(ImportResult { slugs, errors, snapshot: emit_snapshot(&app) })
+    Ok(ImportResult { slugs: g.slugs, errors: g.errors, pending: g.pending, snapshot: emit_snapshot(&app) })
+}
+
+/// 보안 검사에서 CAUTION · BLOCK을 받아 붙잡아 둔 스킬을, 사용자가 결과를 보고 확인했을 때 가져와요.
+/// BLOCK은 위험을 확인했다는 체크(`acknowledged`)가 있어야 해요.
+#[tauri::command]
+pub async fn import_confirm(app: AppHandle, st: State<'_, AppState>, id: String, acknowledged: Option<bool>) -> Res<ImportResult> {
+    let slug = st.security.confirm(&st.library(), &id, acknowledged.unwrap_or(false))?;
+    Ok(ImportResult { slugs: vec![slug], errors: vec![], pending: vec![], snapshot: emit_snapshot(&app) })
+}
+
+/// 붙잡아 둔 스킬을 가져오지 않고 버려요.
+#[tauri::command]
+pub async fn import_discard(st: State<'_, AppState>, ids: Vec<String>) -> Res<()> {
+    st.security.discard(&ids);
+    Ok(())
+}
+
+/// 스킬 · 폴더 · 파일 하나를 정적으로 검사해요 (읽기만 하고 실행하지 않아요).
+/// `target_or_path`가 라이브러리 스킬 이름이면 그 스킬을 다시 검사해서 결과를 기억하고,
+/// 폴더·파일 경로면 그 자리에서 검사만 해요. GitHub 주소면 임시로 받아서 검사하고 지워요.
+/// `{ verdict: "SAFE" | "CAUTION" | "BLOCK", score: 0..100, findings: [...] }`를 돌려줘요.
+#[tauri::command]
+pub async fn scan_skill_security(app: AppHandle, target_or_path: String) -> Res<ReportView> {
+    let st = app.state::<AppState>();
+    let input = target_or_path.trim().to_string();
+    if input.is_empty() {
+        return Err(tr!("검사할 스킬 이름이나 경로를 알려 주세요", "Give a skill name or a path to scan"));
+    }
+    let lib = st.library();
+    if !input.contains(['/', '\\']) && lib.exists(&input) {
+        let record = st.security.ensure(&lib, &input, true)?;
+        emit_snapshot(&app);
+        return Ok(ReportView::new(&record, &input, Some(&input)));
+    }
+    let scan_error = |e: std::io::Error| tr!("보안 검사를 하지 못했어요 — {e}", "Could not run the security scan — {e}");
+    let record = |report| skillslib_core::security::store::Record::new(String::new(), report, fsutil::now_ms());
+    if input.starts_with("https://") || input.starts_with("http://") || input.starts_with("github.com/") {
+        let tmp = st.paths.tmp.clone();
+        std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
+        let f = github::fetch(&input, &tmp).await?;
+        let meta = github::fetch_meta(&input).await;
+        let report = skillslib_core::security::scan_skill_dir(&f.root, meta.as_ref());
+        if let Some(d) = f.root.parent() {
+            let _ = std::fs::remove_dir_all(d);
+        }
+        return Ok(ReportView::new(&record(report.map_err(scan_error)?), &f.label, None));
+    }
+    let path = PathBuf::from(&input);
+    let report = if path.is_dir() {
+        skillslib_core::security::scan_skill_dir(&path, None)
+    } else if path.is_file() && is_markdown(&path) && !path.file_name().is_some_and(|n| n.eq_ignore_ascii_case("SKILL.md")) {
+        // .md 하나는 가져올 때 SKILL.md가 돼요. 같은 기준(에이전트 지침 파일)으로 검사해요.
+        skillslib_core::security::load_single_file(&path, Some("SKILL.md")).map(|loaded| {
+            let input = skillslib_core::security::AnalysisInput::files(&loaded.files);
+            skillslib_core::security::evaluate(&input, loaded.notes)
+        })
+    } else if path.is_file() {
+        skillslib_core::security::scan_path(&path, None)
+    } else {
+        return Err(tr!(
+            "{input}: 라이브러리 스킬도, 있는 폴더·파일도 아니에요",
+            "{input}: not a library skill, nor an existing folder or file"
+        ));
+    };
+    Ok(ReportView::new(&record(report.map_err(scan_error)?), &input, None))
+}
+
+/// 라이브러리 스킬의 마지막 검사 결과를 돌려줘요 (없거나 내용이 바뀌었으면 지금 검사해요).
+#[tauri::command]
+pub async fn security_report(app: AppHandle, st: State<'_, AppState>, slug: String) -> Res<ReportView> {
+    let known = st.lock().snapshot.as_ref().is_some_and(|s| s.skills.iter().any(|v| v.skill.slug == slug && v.security.is_some()));
+    let record = st.security.ensure(&st.library(), &slug, false)?;
+    if !known {
+        emit_snapshot(&app);
+    }
+    Ok(ReportView::new(&record, &slug, Some(&slug)))
 }
 
 #[derive(Serialize)]
@@ -466,7 +571,7 @@ pub async fn import_share(app: AppHandle, input: String) -> Res<ImportResult> {
     std::fs::write(&zip, &data).map_err(|e| tr!("받은 파일을 저장하지 못했어요 — {e}", "Could not save the download — {e}"))?;
     let r = import_paths_inner(&app, &[zip]);
     let _ = std::fs::remove_dir_all(&dir);
-    if r.slugs.is_empty() && r.errors.is_empty() {
+    if r.slugs.is_empty() && r.errors.is_empty() && r.pending.is_empty() {
         return Err(tr!(
             "{code} 묶음에서 가져올 스킬을 찾지 못했어요",
             "No importable skill was found in bundle {code}"
@@ -522,8 +627,13 @@ pub struct InstallAllResult {
 }
 
 /// 켜진 설치 위치 전부에 한 번에 설치·업데이트해요. 따로 고친 설치본은 그대로 둬요.
+/// 마지막 보안 검사 결과가 BLOCK이면 막아요 (`force`는 경고를 보고 진행한 경우).
 #[tauri::command]
-pub async fn install_all(app: AppHandle, st: State<'_, AppState>, slug: String) -> Res<InstallAllResult> {
+pub async fn install_all(app: AppHandle, st: State<'_, AppState>, slug: String, force: Option<bool>) -> Res<InstallAllResult> {
+    if let Err(e) = st.security.guard_install(&st.library(), &slug, force.unwrap_or(false)) {
+        emit_snapshot(&app);
+        return Err(e);
+    }
     let (done, errors) = st.with_ops(|ctx, targets, _| ops::install_everywhere(ctx, &slug, targets));
     Ok(InstallAllResult { done, errors, snapshot: emit_snapshot(&app) })
 }
@@ -539,14 +649,19 @@ pub struct LibraryInstallResult {
     up_to_date: usize,
     /// 설치 위치에서 따로 바뀌어서 그대로 둔 스킬
     skipped: Vec<String>,
+    /// 보안 검사에서 BLOCK 판정을 받아 설치하지 않은 스킬
+    blocked: Vec<String>,
     errors: Vec<String>,
     snapshot: Snapshot,
 }
 
 /// 설치 위치(에이전트 폴더) 하나에 라이브러리의 스킬을 전부 설치·업데이트해요.
 /// 이미 최신인 스킬은 건너뛰고, 설치 위치에서 따로 고친 스킬은 그대로 둬요.
+/// 보안 검사에서 BLOCK 판정을 받은 스킬은 설치하지 않고 `blocked`로 알려 줘요.
 #[tauri::command]
 pub async fn install_library(app: AppHandle, st: State<'_, AppState>, target: String) -> Res<LibraryInstallResult> {
+    let lib = st.library();
+    let blocked = st.security.blocked_among(&lib, &lib.slugs());
     let (target_name, r) = st.with_ops(|ctx, targets, _| {
         let found = find_target(targets, &target)?;
         if !found.target.enabled {
@@ -555,7 +670,7 @@ pub async fn install_library(app: AppHandle, st: State<'_, AppState>, target: St
                 "This location is off — turn it on first"
             ));
         }
-        Ok((found.target.name.clone(), ops::install_library(ctx, &found)))
+        Ok((found.target.name.clone(), ops::install_library(ctx, &found, &blocked)))
     })?;
     Ok(LibraryInstallResult {
         target,
@@ -563,6 +678,7 @@ pub async fn install_library(app: AppHandle, st: State<'_, AppState>, target: St
         installed: r.installed,
         up_to_date: r.up_to_date,
         skipped: r.skipped,
+        blocked: r.blocked,
         errors: r.errors,
         snapshot: emit_snapshot(&app),
     })
@@ -598,6 +714,7 @@ pub fn import_paths_inner(app: &AppHandle, paths: &[PathBuf]) -> ImportResult {
     let lib = st.library();
     let mut slugs = Vec::new();
     let mut errors = Vec::new();
+    let mut pending = Vec::new();
     for p in paths {
         let label = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         let is_zip = p.is_file()
@@ -622,9 +739,11 @@ pub fn import_paths_inner(app: &AppHandle, paths: &[PathBuf]) -> ImportResult {
         };
         match roots {
             Ok((roots, tmp)) => {
-                let (s, e) = import_roots(&lib, &roots, &label);
-                slugs.extend(s);
-                errors.extend(e);
+                // 저장하기 직전에 보안 검사를 해요. SAFE만 바로 들어가고, 나머지는 확인을 기다려요.
+                let g = st.security.import_roots(&st.paths.tmp, &lib, &roots, &label, None);
+                slugs.extend(g.slugs);
+                errors.extend(g.errors);
+                pending.extend(g.pending);
                 if let Some(t) = tmp {
                     let _ = std::fs::remove_dir_all(t);
                 }
@@ -632,7 +751,7 @@ pub fn import_paths_inner(app: &AppHandle, paths: &[PathBuf]) -> ImportResult {
             Err(e) => errors.push(format!("{label}: {e}")),
         }
     }
-    ImportResult { slugs, errors, snapshot: emit_snapshot(app) }
+    ImportResult { slugs, errors, pending, snapshot: emit_snapshot(app) }
 }
 
 #[tauri::command]
@@ -662,10 +781,15 @@ pub async fn import_paths(app: AppHandle, paths: Vec<String>) -> Res<ImportResul
 
 /// Claude 앱에 올릴 ZIP을 만들어요. 저장 위치를 물어보고, 내보낸 내용을 기록해요.
 #[tauri::command]
-pub async fn export_zip(app: AppHandle, st: State<'_, AppState>, slug: String) -> Res<Option<String>> {
+pub async fn export_zip(app: AppHandle, st: State<'_, AppState>, slug: String, force: Option<bool>) -> Res<Option<String>> {
     let lib = st.library();
     if !lib.exists(&slug) {
         return Err(tr!("라이브러리에 그 스킬이 없어요", "That skill is not in the library"));
+    }
+    // Claude 앱에 올리는 것도 설치예요. BLOCK 판정이면 경고를 보고 진행한 경우에만 만들어요.
+    if let Err(e) = st.security.guard_install(&lib, &slug, force.unwrap_or(false)) {
+        emit_snapshot(&app);
+        return Err(e);
     }
     let mut d = app.dialog().file().set_title(tr!("Claude 앱용 ZIP 저장", "Save ZIP for the Claude app")).set_file_name(format!("{slug}.zip")).add_filter("ZIP", &["zip"]);
     if let Ok(dl) = app.path().download_dir() {

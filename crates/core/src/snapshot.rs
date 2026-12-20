@@ -29,6 +29,9 @@ pub struct SkillView {
     pub skill: LibSkill,
     /// 대상 id → 상태 (켜진 대상 + claude-app)
     pub installs: BTreeMap<String, Status>,
+    /// 마지막 보안 검사 요약. 아직 검사하지 않았거나 내용이 바뀌었으면 없어요.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub security: Option<crate::security::store::Brief>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -129,7 +132,7 @@ pub fn build(lib: &Library, resolved: &[Resolved], man: &mut Manifest, env: &Env
         }
         let rec = man.get(CLAUDE_APP, &s.slug).map(|r| r.hash.clone());
         installs.insert(CLAUDE_APP.into(), export_status(&s.hash, rec.as_deref()));
-        views.push(SkillView { skill: s, installs });
+        views.push(SkillView { skill: s, installs, security: None });
     }
     // 라이브러리에서 사라진 스킬의 내보내기 기록은 정리해요.
     if let Some(m) = man.installs.get_mut(CLAUDE_APP) {

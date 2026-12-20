@@ -25,7 +25,7 @@
     draft: null, issues: null, file: null,
     q: '', tag: null, filter: 'all',
     creating: null, rec: false, modal: null, tagInput: '',
-    diff: null, share: null, bulk: null, lastKey: '', lang: 'ko',
+    diff: null, share: null, bulk: null, sec: null, lastKey: '', lang: 'ko',
     health: null, healthBusy: false, healthAgain: false, hSort: 'cost', hDir: -1,
   };
 
@@ -291,6 +291,7 @@
         ${s.tags.slice(0, 2).map(x => `<span class="tag">${esc(x)}</span>`).join('')}
         ${e ? `<span class="tag crit">${t('오류 {n}', { n: e })}</span>` : w ? `<span class="tag warn">${t('경고 {n}', { n: w })}</span>` : ''}
         ${(healthOf(s.slug) || {}).verdict === 'dead' ? verdictTag(healthOf(s.slug), S.health.config.deadAfterDays) : ''}
+        ${secTag(s.security, s.slug)}
         <span class="tag muted">${ago(s.updated)}</span></div>
     </button>`;
   }
@@ -452,7 +453,7 @@
       <button class="back" data-act="goto" data-arg="library">${I.back}${t('라이브러리')}</button>
       <div class="page-head"><div class="t"><h1 class="mono">${esc(s.slug)}</h1><p>${esc(s.description || t('설명이 없어요'))}</p></div>
         <div class="actions">${btn('shareSkill', '', { cls: 'icon', icon: 'share', arg: s.slug, title: t('이 스킬 공유') })}${btn('openSkillDir', '', { cls: 'icon', icon: 'folder', arg: s.slug, title: t('폴더 열기') })}${btn('duplicate', '', { cls: 'icon', icon: 'copy', arg: s.slug, title: t('복제') })}${btn('archiveSkill', '', { cls: 'icon', icon: 'archive', arg: s.slug, title: t('보관 — 지우지 않고 보관함으로 옮겨요') })}${btn('deleteSkill', '', { cls: 'icon danger', icon: 'trash', arg: s.slug, title: t('라이브러리에서 지우기') })}${btn('exportZip', t('ZIP 내보내기'), { icon: 'zip', arg: s.slug })}</div></div>
-      ${healthLine(s.slug)}
+      ${healthLine(s.slug)}${secLine(s)}
       <div class="toolbar">${seg('tab', [['install', t('설치')], ['edit', t('편집') + (S.draft && S.draft.dirty ? ' •' : '')], ['files', t('파일 {n}', { n: s.files })]], S.tab)}</div>
       ${tab}
     </div>`;
@@ -1061,7 +1062,7 @@
     renderModal();
     m.resolve(result);
   }
-  function renderModal() { $modal.innerHTML = S.modal ? modalHtml() : S.diff ? diffHtml() : S.share ? shareHtml() : S.bulk ? bulkHtml() : ''; }
+  function renderModal() { $modal.innerHTML = S.modal ? modalHtml() : S.sec ? secHtml() : S.diff ? diffHtml() : S.share ? shareHtml() : S.bulk ? bulkHtml() : ''; }
 
   // ───────────────────────── 그리기 ─────────────────────────
   function page() {
@@ -1227,9 +1228,229 @@
     return r;
   }
   async function doInstall(slug, target, msg) {
-    const r = await run(() => call('install', { slug, target }));
+    const g = await installGate(slug, t('이 스킬을 설치할게요'), t('그래도 설치'));
+    if (!g) return undefined;
+    const r = await run(() => call('install', { slug, target, force: g.force }));
     if (r) { S.snap = r; render(); toast(msg || t('설치했어요')); }
     return r;
+  }
+
+  // ───────────────────────── 보안 검사 ─────────────────────────
+  // 검사 엔진은 앱 안(Rust)에 있어요. 화면은 결과를 보여주고, 가져오기·설치 직전에 한 번 더 물어봐요.
+  const SEC_CLS = { SAFE: 'safe', CAUTION: 'warn', BLOCK: 'crit' };
+  const SEV_CLS = { critical: 'crit', high: 'crit', medium: 'warn', low: '', info: 'muted' };
+  const secWord = v => (v === 'SAFE' ? t('안전') : v === 'BLOCK' ? t('차단') : t('주의'));
+  const sevWord = v => ({ critical: t('치명'), high: t('높음'), medium: t('중간'), low: t('낮음'), info: t('참고') }[v] || v);
+  const engineWord = v => ({
+    'prompt-injection': t('프롬프트 인젝션'), obfuscation: t('난독화'), 'supply-chain': t('설치 훅·공급망'),
+    exfiltration: t('정보 유출'), 'sandbox-escape': t('셸 실행·격리 우회'), 'trust-signals': t('신뢰 신호'),
+  }[v] || v);
+
+  /** SAFE / CAUTION / BLOCK 배지와 위험 점수. slug를 주면 누를 수 있어요 (근거 보기). */
+  function secTag(sec, slug) {
+    const act = slug ? ` data-act="secOpen" data-arg="${esc(slug)}" role="button"` : '';
+    if (!sec) return `<span class="tag sec"${act} title="${esc(t('보안 검사를 기다리는 중이에요'))}">${I.shield}${t('검사 중')}</span>`;
+    const tip = t('보안 검사: {v} · 위험 점수 {n}/100', { v: secWord(sec.verdict), n: sec.score }) + (slug ? ' — ' + t('눌러서 근거를 봐요') : '');
+    return `<span class="tag sec ${SEC_CLS[sec.verdict] || ''}"${act} title="${esc(tip)}">${I.shield}<b>${esc(sec.verdict)}</b><span class="num">${sec.score}</span></span>`;
+  }
+
+  /** 스킬 화면 머리말 아래 한 줄: 배지 · 탐지 수 · 검사 시각 · 근거 보기 · 재스캔 */
+  function secLine(s) {
+    const b = s.security;
+    const parts = b
+      ? [b.findings ? t('탐지 {n}건', { n: b.findings }) : t('탐지 없음'), t('{when} 검사', { when: ago(b.scannedAt) })]
+      : [t('보안 검사를 기다리는 중이에요')];
+    return `<div class="hline sec">${I.shield}<span>${t('보안 검사')}</span>${secTag(b, s.slug)}<span>${parts.join(' · ')}</span>
+      ${btn('secOpen', t('근거 보기'), { cls: 'sm ghost', arg: s.slug })}${btn('secRescan', t('재스캔'), { cls: 'sm', icon: 'refresh', arg: s.slug, title: t('지금 내용으로 다시 검사해요') })}</div>`;
+  }
+
+  /** 탐지 한 건: 심각도 · 룰 ID · 제목 · 파일:줄 · 걸린 줄 · 왜 위험한지 · 조치 */
+  function secFinding(f) {
+    const where = f.file ? `<span class="mono sec-where">${esc(f.file)}${f.line ? ':' + f.line : ''}</span>` : '';
+    return `<div class="sec-f sev-${SEV_CLS[f.severity] || 'low'}">
+      <div class="sec-fh"><span class="tag ${SEV_CLS[f.severity] || ''}">${sevWord(f.severity)}</span><span class="mono sec-id">${esc(f.ruleId)}</span><b>${esc(f.title)}</b><span class="gap"></span>${where}</div>
+      ${f.snippet ? `<pre class="sec-snip">${esc(f.snippet)}</pre>` : ''}
+      <p>${esc(f.description)}</p>
+      ${f.detail ? `<p class="note"><b>${t('근거')}</b> ${esc(f.detail)}</p>` : ''}
+      ${f.remediation ? `<p class="note"><b>${t('조치')}</b> ${esc(f.remediation)}</p>` : ''}
+    </div>`;
+  }
+
+  function secNotes(rep) {
+    const n = rep.notes || {}, out = [];
+    if (rep.contentVerified === false) out.push(t('분석할 파일이 없어서 안전하다고 판단하지 않았어요.'));
+    if (n.capped) out.push(t('파일이 너무 많아 일부만 검사했어요 (5,000개 · 80MB까지).'));
+    if (n.truncated) out.push(t('큰 파일 {n}개는 앞부분(2MB)만 검사했어요.', { n: n.truncated }));
+    if (n.symlinks) out.push(t('심볼릭 링크 {n}개는 따라가지 않았어요.', { n: n.symlinks }));
+    if (n.unreadable && n.unreadable.length) out.push(t('읽지 못한 파일 {n}개: {names}', { n: n.unreadable.length, names: n.unreadable.slice(0, 3).map(esc).join(', ') }));
+    return out.map(x => `<div class="warn">${I.info}<span>${x}</span></div>`).join('');
+  }
+
+  /** 검사 결과 본문: 판정·점수, 요약, 탐지 목록, 엔진별 결과 */
+  function secBody(rep) {
+    const cls = SEC_CLS[rep.verdict] || '';
+    const sum = `<div class="sec-sum sev-${cls}">${I.shield}
+      <div class="sec-v"><b>${esc(rep.verdict)}</b><span>${secWord(rep.verdict)}</span></div>
+      <div class="meter" role="img" aria-label="${esc(t('위험 점수 {n}/100', { n: rep.score }))}"><i style="width:${Math.max(2, Math.min(100, rep.score))}%"></i></div>
+      <div class="sec-score"><b class="num">${rep.score}</b><span>/ 100</span></div></div>`;
+    const lead = rep.guidance && rep.guidance.summary
+      ? `<p class="sec-lead">${esc(rep.guidance.summary)}</p>`
+      : rep.findings.length ? '' : `<div class="ok-line">${I.check}<span>${t('위험한 패턴을 찾지 못했어요.')}</span></div>`;
+    const list = rep.findings.length ? `<div class="sec-list">${rep.findings.map(secFinding).join('')}</div>` : '';
+    const engines = (rep.engines || []).map(e => {
+      const skipped = e.status !== 'ran';
+      const tip = skipped ? t('GitHub 저장소 정보가 없어서 건너뛰었어요 (내 컴퓨터의 파일이거나 정보를 받지 못했어요)') : t('탐지 {n}건', { n: e.findings });
+      return `<span class="tag ${skipped ? 'stale' : e.findings ? 'attn' : ''}" title="${esc(tip)}">${engineWord(e.engine)}<span class="num">${skipped ? t('건너뜀') : e.findings}</span></span>`;
+    }).join('');
+    const meta = [t('파일 {n}개 검사', { n: rep.filesScanned }), t('엔진 6개 · 룰 62개'), `mcp-firewall v${esc(rep.engineVersion || '')}`];
+    if (rep.scannedAt) meta.push(t('{when} 검사', { when: ago(rep.scannedAt) }));
+    return `${sum}${lead}${secNotes(rep)}${list}
+      <div class="sec-foot"><div class="chips">${engines}</div><div class="note">${meta.join(' · ')}</div></div>`;
+  }
+
+  function secHtml() {
+    const v = S.sec;
+    const wrap = (label, inner) => `<div class="modal-back" data-act="secBack"><div class="modal sec-modal" role="dialog" aria-modal="true" aria-label="${esc(label)}">${inner}</div></div>`;
+    const busy = msg => `<div class="sec-body"><div class="note busy">${esc(msg)}</div></div>`;
+    if (v.kind === 'report') {
+      const body = v.busy ? busy(t('검사하는 중…'))
+        : v.error ? `<div class="sec-body"><div class="err">${I.alert}<span>${esc(v.error)}</span></div></div>`
+        : `<div class="sec-body">${secBody(v.report)}</div>`;
+      const src = v.report && v.report.source ? `<div class="note">${t('가져온 곳: {src}', { src: `<span class="mono">${esc(v.report.source)}</span>` })}</div>` : '';
+      return wrap(t('보안 검사'), `
+        <div class="d-top"><h3>${t('보안 검사')}<span class="mono">${esc(v.slug)}</span></h3></div>
+        ${src}${body}
+        <div class="btns">${btn('secRescan', t('재스캔'), { icon: 'refresh', arg: v.slug, disabled: !!v.busy, title: t('지금 내용으로 다시 검사해요') })}<span class="gap"></span>${btn('secClose', t('닫기'), { cls: 'primary', id: 'sec-ok' })}</div>`);
+    }
+    if (v.kind === 'install') {
+      return wrap(t('차단된 스킬이에요'), `
+        <div class="d-top"><h3>${t('차단된 스킬이에요')}<span class="mono">${esc(v.slug)}</span></h3></div>
+        <div class="err">${I.alert}<span>${t('마지막 보안 검사에서 차단(BLOCK) 판정을 받았어요. 설치하면 에이전트가 이 스킬의 지시와 스크립트를 그대로 따를 수 있어요.')}</span></div>
+        <div class="sec-body">${secBody(v.report)}</div>
+        <label class="chk"><input type="checkbox" data-sec-ack="1"${v.ack ? ' checked' : ''}/> ${t('위험을 확인했고, 그래도 {what}', { what: esc(v.what) })}</label>
+        <div class="btns">${btn('secForce', v.ok, { cls: 'danger solid', id: 'sec-force', disabled: !v.ack })}<span class="gap"></span>${btn('secClose', t('취소'), { cls: 'primary', id: 'sec-ok' })}</div>`);
+    }
+    // 가져오기 전 확인 — 한 건씩 물어봐요.
+    const p = v.queue[0];
+    const rep = p.report;
+    const block = rep.verdict === 'BLOCK';
+    const n = v.total - v.queue.length + 1;
+    const head = `<div class="d-top"><h3>${block ? t('차단된 스킬이에요') : t('가져오기 전에 확인해 주세요')}<span class="mono">${esc(p.name)}</span></h3><span class="gap"></span>${v.total > 1 ? `<span class="note num">${n} / ${v.total}</span>` : ''}</div>`;
+    const lead = block
+      ? `<div class="err">${I.alert}<span>${t('보안 검사에서 차단(BLOCK) 판정을 받아서 라이브러리에 넣지 않았어요. 아래 근거를 확인해 주세요.')}</span></div>`
+      : `<div class="warn">${I.info}<span>${t('보안 검사에서 주의(CAUTION) 판정을 받았어요. 아래 내용을 확인하고 가져올지 정해 주세요.')}</span></div>`;
+    const src = `<div class="note">${t('가져온 곳: {src}', { src: `<span class="mono">${esc(p.source)}</span>` })}</div>`;
+    const btns = v.busy
+      ? `<div class="note busy">${t('가져오는 중…')}</div>`
+      : block
+        ? `${btn('secImport', t('그래도 가져오기'), { cls: 'danger solid', id: 'sec-force', disabled: !v.ack })}<span class="gap"></span>${btn('secSkip', t('가져오지 않기'), { cls: 'primary', id: 'sec-ok' })}`
+        : `<span class="gap"></span>${btn('secSkip', t('가져오지 않기'), { cls: 'ghost' })}${btn('secImport', t('확인하고 가져오기'), { cls: 'primary', id: 'sec-ok' })}`;
+    return wrap(t('보안 검사'), `
+      ${head}${src}${lead}
+      <div class="sec-body">${secBody(rep)}</div>
+      ${block && !v.busy ? `<label class="chk"><input type="checkbox" data-sec-ack="1"${v.ack ? ' checked' : ''}/> ${t('위험을 확인했고, 그래도 이 스킬을 라이브러리에 넣을게요')}</label>` : ''}
+      <div class="btns">${btns}</div>`);
+  }
+
+  function showSec(v) {
+    S.sec = v;
+    renderModal();
+    setTimeout(() => { const el = document.getElementById('sec-ok'); el && el.focus(); }, 0);
+  }
+
+  /** 스킬의 마지막 검사 결과와 근거를 보여줘요. rescan이면 지금 내용으로 다시 검사해요. */
+  async function openSec(slug, rescan) {
+    const prev = S.sec && S.sec.kind === 'report' && S.sec.slug === slug ? S.sec.report : null;
+    const v = { kind: 'report', slug, busy: true, report: prev, error: '' };
+    showSec(v);
+    try {
+      v.report = rescan ? await call('scan_skill_security', { targetOrPath: slug }) : await call('security_report', { slug });
+    } catch (e) { v.error = typeof e === 'string' ? e : (e && e.message) || String(e); }
+    v.busy = false;
+    if (S.sec !== v) return;
+    renderModal();
+    if (rescan && !v.error) toast(t('다시 검사했어요 — {v} · {n}점', { v: v.report.verdict, n: v.report.score }));
+  }
+
+  /** 대화상자를 닫아요. 가져오기 확인 중이었다면 남은 건 가져오지 않고 버려요. */
+  function closeSec() {
+    const v = S.sec;
+    if (!v || v.busy) return;
+    S.sec = null;
+    renderModal();
+    if (v.kind === 'install') v.resolve(false);
+    else if (v.kind === 'import') {
+      const ids = v.queue.map(p => p.id);
+      if (ids.length) run(() => call('import_discard', { ids }));
+      finishImport(v);
+    }
+  }
+
+  /** 가져오기 결과에 확인할 건이 있으면 대화상자를 띄워요. 이미 떠 있으면 뒤에 줄을 세워요. */
+  function reviewImports(pending, slugs, errors) {
+    const v = S.sec && S.sec.kind === 'import' ? S.sec : null;
+    if (v) {
+      v.queue.push(...pending); v.total += pending.length;
+      v.slugs.push(...slugs); v.errors.push(...errors);
+      renderModal();
+      return;
+    }
+    if (S.sec && S.sec.kind === 'install') S.sec.resolve(false);
+    showSec({ kind: 'import', queue: pending.slice(), total: pending.length, slugs: slugs.slice(), errors: errors.slice(), skipped: 0, ack: false, busy: false });
+  }
+
+  function finishImport(v) {
+    const skipped = v.skipped + v.queue.length;
+    if (!v.slugs.length) {
+      toast(v.errors.length ? v.errors[0] : t('가져오지 않았어요'), v.errors.length > 0);
+      render();
+      return;
+    }
+    const done = t('{n}개를 가져왔어요', { n: v.slugs.length });
+    const rest = v.errors.length ? v.errors[0] : skipped ? t('{n}개는 가져오지 않았어요', { n: skipped }) : '';
+    toast(rest ? `${done} · ${rest}` : done, v.errors.length > 0);
+    if (v.slugs.length === 1) openSkill(v.slugs[0]); else render();
+  }
+
+  /** 지금 보고 있는 보류 건을 처리해요 (가져오기 또는 버리기). */
+  async function decideImport(accept) {
+    const v = S.sec;
+    if (!v || v.kind !== 'import' || v.busy || !v.queue.length) return;
+    const p = v.queue[0];
+    const block = p.report.verdict === 'BLOCK';
+    if (accept && block && !v.ack) return;
+    v.busy = true;
+    renderModal();
+    if (accept) {
+      try {
+        const r = await call('import_confirm', { id: p.id, acknowledged: block });
+        take(r);
+        v.slugs.push(...r.slugs); v.errors.push(...r.errors);
+      } catch (e) { v.errors.push(typeof e === 'string' ? e : (e && e.message) || String(e)); }
+    } else {
+      await run(() => call('import_discard', { ids: [p.id] }));
+      v.skipped++;
+    }
+    v.queue.shift();
+    v.busy = false; v.ack = false;
+    if (S.sec !== v) return;
+    if (v.queue.length) { showSec(v); return; }
+    S.sec = null;
+    renderModal();
+    finishImport(v);
+  }
+
+  /** 설치 게이트. 마지막 검사가 BLOCK이면 근거를 보여주고 체크박스로 한 번 더 확인받아요.
+      돌려주는 값: 진행하면 { force }, 그만두면 null. */
+  async function installGate(slug, what, ok) {
+    const b = (skillBy(slug) || {}).security;
+    if (b && b.verdict !== 'BLOCK') return { force: false };
+    // 아직 검사 전이거나 BLOCK이면 지금 내용의 결과를 받아 와요.
+    const rep = await run(() => call('security_report', { slug }));
+    if (!rep) return null;
+    if (rep.verdict !== 'BLOCK') return { force: false };
+    const go = await new Promise(resolve => showSec({ kind: 'install', slug, report: rep, what, ok, ack: false, resolve }));
+    return go ? { force: true } : null;
   }
 
   // ───────────────────────── 공유 (7자리 코드로 주고받기) ─────────────────────────
@@ -1332,6 +1553,7 @@
     if (r.installed.length) parts.push(t('{n}개 설치·업데이트', { n: r.installed.length }));
     if (r.upToDate) parts.push(t('{n}개는 이미 최신', { n: r.upToDate }));
     if (r.skipped.length) parts.push(t('{n}개는 그대로 둠', { n: r.skipped.length }));
+    if (r.blocked && r.blocked.length) parts.push(t('{n}개는 보안 검사에서 차단', { n: r.blocked.length }));
     return parts.length ? parts.join(' · ') : t('바뀐 게 없어요.');
   }
 
@@ -1387,11 +1609,14 @@
         ? `<div class="warn">${I.info}<span>${t('{names} — 설치 위치에서 따로 바뀐 스킬이라 그대로 뒀어요. 개요의 할 일에서 가져오기나 덮어쓰기를 고르세요.', { names: r.skipped.map(x => `<span class="mono">${esc(x)}</span>`).join(', ') })}</span></div>`
         : '';
       const errors = r.errors.map(e => `<div class="err">${I.alert}<span>${esc(e)}</span></div>`).join('');
+      const blocked = r.blocked && r.blocked.length
+        ? `<div class="err">${I.shield}<span>${t('{names} — 보안 검사에서 차단(BLOCK) 판정을 받아서 설치하지 않았어요. 스킬 화면에서 근거를 확인해 주세요.', { names: r.blocked.map(x => `<span class="mono">${esc(x)}</span>`).join(', ') })}</span></div>`
+        : '';
       return wrap(`
         <h3>${t('설치했어요')}</h3>
         <p>${t('{name}에 라이브러리 스킬을 맞췄어요.', { name: esc(r.targetName) })}</p>
         <div class="ok-line">${I.check}<span>${bulkCounts(r)}</span></div>
-        ${skipped || errors ? `<div class="issues">${skipped}${errors}</div>` : ''}
+        ${skipped || errors || blocked ? `<div class="issues">${blocked}${skipped}${errors}</div>` : ''}
         <div class="btns">${r.skipped.length ? btn('bulkTodo', t('할 일 보기'), { cls: 'ghost' }) : ''}<span class="gap"></span>${btn('bulkClose', t('닫기'), { cls: 'primary' })}</div>`);
     }
     const ts = enabledTargets();
@@ -1437,7 +1662,7 @@
     S.modal = null; renderModal();
     if (res.failed) { toast(res.failed, true); setTimeout(() => importAny(v), 0); return; }
     take(res);
-    afterImport(res.slugs, res.errors);
+    afterImport(res.slugs, res.errors, res.pending);
   }
 
   async function importGithub(preset) {
@@ -1457,7 +1682,10 @@
 
     install: el => doInstall(el.dataset.arg, el.dataset.arg2),
     installAll: async el => {
-      const r = await run(() => call('install_all', { slug: el.dataset.arg }));
+      const slug = el.dataset.arg;
+      const g = await installGate(slug, t('이 스킬을 설치할게요'), t('그래도 설치'));
+      if (!g) return;
+      const r = await run(() => call('install_all', { slug, force: g.force }));
       if (!r) return;
       take(r); render();
       if (r.errors.length) toast(r.errors[0], true);
@@ -1519,7 +1747,10 @@
     bulkRun: el => bulkRun(el.dataset.arg),
     bulkTodo: () => { S.bulk = null; renderModal(); goto('overview'); },
     exportZip: async el => {
-      const p = await run(() => call('export_zip', { slug: el.dataset.arg }));
+      const slug = el.dataset.arg;
+      const g = await installGate(slug, t('ZIP으로 내보낼게요'), t('그래도 내보내기'));
+      if (!g) return;
+      const p = await run(() => call('export_zip', { slug, force: g.force }));
       if (p) {
         toast(t('ZIP을 만들었어요 — Claude 설정 › 기능 › 스킬에서 올려 주세요'));
         const r = await run(() => call('refresh'));
@@ -1697,6 +1928,14 @@
       render();
       await loadPlan();
     },
+    secOpen: el => openSec(el.dataset.arg),
+    secRescan: el => openSec(el.dataset.arg, true),
+    secClose: () => closeSec(),
+    // 가져오기 확인은 바깥을 눌러도 닫지 않아요 (실수로 버리지 않게).
+    secBack: (el, e) => { if (e.target === el && S.sec && S.sec.kind !== 'import') closeSec(); },
+    secForce: () => { const v = S.sec; if (!v || v.kind !== 'install' || !v.ack) return; S.sec = null; renderModal(); v.resolve(true); },
+    secImport: () => decideImport(true),
+    secSkip: () => decideImport(false),
     modalOk: () => { if (S.modal && S.modal.busy) return; S.lastCheck = !!(document.getElementById('modal-check') || {}).checked; closeModal('ok'); },
     modalAlt: () => closeModal('alt'),
     modalCancel: () => closeModal('cancel'),
@@ -1707,9 +1946,11 @@
     const r = await run(() => call('import_pick', { kind }));
     if (!r) return;
     take(r);
-    afterImport(r.slugs, r.errors);
+    afterImport(r.slugs, r.errors, r.pending);
   }
-  function afterImport(slugs, errors) {
+  function afterImport(slugs, errors, pending) {
+    // 보안 검사에서 SAFE가 아닌 스킬은 아직 들어오지 않았어요 — 근거를 보여주고 물어봐요.
+    if (pending && pending.length) { render(); reviewImports(pending, slugs, errors); return; }
     if (errors.length && !slugs.length) { toast(errors[0], true); render(); return; }
     const done = t('{n}개를 가져왔어요', { n: slugs.length });
     toast(errors.length ? `${done} · ${errors[0]}` : done, errors.length > 0);
@@ -1751,8 +1992,12 @@
     if (!el || el.disabled) return;
     const fn = A[el.dataset.act];
     if (!fn) return;
-    // 표 안의 버튼을 누르면 행 클릭은 하지 않아요.
-    if (el.tagName !== 'BUTTON' && e.target.closest('button') && e.target.closest('button') !== el) return;
+    // 대화상자 바깥(…Back)은 바로 그 자리를 눌렀을 때만 닫아요. 안쪽을 누른 건 그대로 둬야
+    // 체크박스 같은 기본 동작이 막히지 않아요.
+    if (e.target !== el && /Back$/.test(el.dataset.act)) return;
+    // 표 안의 버튼을 누르면 행 클릭은 하지 않아요. (스킬 카드 안의 보안 배지처럼 버튼 안에 든 것은 그대로 받아요.)
+    const inner = e.target.closest('button');
+    if (el.tagName !== 'BUTTON' && inner && inner !== el && el.contains(inner)) return;
     e.preventDefault();
     fn(el, e);
   });
@@ -1813,7 +2058,12 @@
 
   document.addEventListener('change', e => {
     const el = e.target;
-    if (el.dataset.cu && S.cleanup) { S.cleanup[el.dataset.cu] = el.checked; render(); }
+    if (el.dataset.secAck && S.sec) {
+      // 다시 그리지 않아요 — 근거 목록의 스크롤 위치를 지켜요.
+      S.sec.ack = el.checked;
+      const b = document.getElementById('sec-force');
+      if (b) b.disabled = !el.checked;
+    } else if (el.dataset.cu && S.cleanup) { S.cleanup[el.dataset.cu] = el.checked; render(); }
     else if (el.dataset.set) setSettings({ [el.dataset.set]: el.checked });
     else if (el.dataset.targetOn) {
       const targets = S.settings.targets.map(x => x.id === el.dataset.targetOn ? Object.assign({}, x, { enabled: el.checked }) : x);
@@ -1838,6 +2088,10 @@
     if (S.modal) {
       if (e.key === 'Escape') { e.preventDefault(); closeModal('cancel'); }
       if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); A.modalOk(); }
+      return;
+    }
+    if (S.sec) {
+      if (e.key === 'Escape') { e.preventDefault(); closeSec(); }
       return;
     }
     if (S.diff) {
@@ -1924,7 +2178,7 @@
       if (ev.type === 'toast') toast(ev.msg);
       else if (ev.type === 'focusSearch') focusSearch();
       else if (ev.type === 'drag') $drop.classList.toggle('on', !!ev.over);
-      else if (ev.type === 'imported') afterImport(ev.slugs || [], ev.errors || []);
+      else if (ev.type === 'imported') afterImport(ev.slugs || [], ev.errors || [], ev.pending || []);
       else if (ev.type === 'update') { S.update = ev.info || null; render(); }
       else if (ev.type === 'hotkey') { S.hotkeyError = ev.error || null; render(); }
     });
@@ -1935,5 +2189,5 @@
   });
 
   // 미리보기·테스트용
-  window.__SL = { S, render, goto, openSkill, openCleanup, openDiff, importGithub: importAny, openShare, openBulk, loadHealth, t };
+  window.__SL = { S, render, goto, openSkill, openCleanup, openDiff, importGithub: importAny, openShare, openBulk, loadHealth, openSec, reviewImports, t };
 })();

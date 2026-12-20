@@ -92,6 +92,7 @@
       '--ok': dark ? '#3DD68C' : '#12844A',
       '--warn': dark ? '#F5B83D' : '#9A6100',
       '--crit': dark ? '#FF453A' : '#D21A0E',
+      '--ok-soft': dark ? 'rgba(61, 214, 140, 0.14)' : 'rgba(18, 132, 74, 0.10)',
       '--warn-soft': dark ? 'rgba(245, 184, 61, 0.14)' : 'rgba(154, 97, 0, 0.10)',
       '--crit-soft': dark ? 'rgba(255, 69, 58, 0.14)' : 'rgba(210, 26, 14, 0.09)',
       '--shadow': dark ? '0 12px 32px rgba(0, 0, 0, 0.45)' : '0 12px 32px rgba(20, 20, 40, 0.12)',
