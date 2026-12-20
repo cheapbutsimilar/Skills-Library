@@ -176,7 +176,9 @@ pub fn install_library(ctx: &mut Ctx, r: &Resolved, blocked: &[String]) -> Libra
 }
 
 /// 라이브러리에서 이름이 바뀌었을 때: 예전 이름으로 설치된 곳을 새 이름으로 바꿔요.
-pub fn follow_rename(ctx: &mut Ctx, old: &str, new: &str, targets: &[Resolved]) -> Vec<String> {
+/// 새 내용이 보안 검사에서 BLOCK이면(`blocked`) 예전 이름의 설치본만 치우고, 새 이름으로는
+/// 설치하지 않아요 — 차단된 내용이 확인 없이 에이전트 폴더로 가면 안 되니까요.
+pub fn follow_rename(ctx: &mut Ctx, old: &str, new: &str, targets: &[Resolved], blocked: bool) -> Vec<String> {
     let mut errors = Vec::new();
     for r in targets {
         let Some(rec) = ctx.man.get(&r.target.id, old).cloned() else { continue };
@@ -192,6 +194,14 @@ pub fn follow_rename(ctx: &mut Ctx, old: &str, new: &str, targets: &[Resolved]) 
                 errors.push(tr!("{name}: 예전 이름을 지우지 못했어요 — {e}", "{name}: could not remove the old name — {e}"));
                 continue;
             }
+        }
+        if blocked {
+            let name = &r.target.name;
+            errors.push(tr!(
+                "{name}: {new}이(가) 보안 검사에서 차단(BLOCK) 판정을 받아서 새 이름으로 설치하지 않았어요",
+                "{name}: {new} was rated BLOCK by the security scan, so it was not installed under the new name"
+            ));
+            continue;
         }
         if let Err(e) = install(ctx, new, r) {
             errors.push(e);
@@ -359,11 +369,27 @@ mod tests {
         install(&mut w.ctx(), "alpha", &cc).unwrap();
         w.lib.rename("alpha", "beta").unwrap();
         let targets = w.targets.clone();
-        let errs = follow_rename(&mut w.ctx(), "alpha", "beta", &targets);
+        let errs = follow_rename(&mut w.ctx(), "alpha", "beta", &targets, false);
         assert!(errs.is_empty(), "{errs:?}");
         assert!(!w.env.home.join(".claude/skills/alpha").exists());
         assert!(w.env.home.join(".claude/skills/beta").is_dir());
         assert_eq!(w.st("beta", 0), Status::Synced);
+    }
+
+    #[test]
+    fn rename_does_not_install_blocked_content() {
+        let mut w = world();
+        let cc = w.targets[0].clone();
+        install(&mut w.ctx(), "alpha", &cc).unwrap();
+        w.lib.rename("alpha", "beta").unwrap();
+        let targets = w.targets.clone();
+        let errs = follow_rename(&mut w.ctx(), "alpha", "beta", &targets, true);
+        assert_eq!(errs.len(), 1, "{errs:?}");
+        assert!(errs[0].contains("beta"), "{errs:?}");
+        // 예전 이름의 설치본은 치우고, 새 이름으로는 설치하지 않아요.
+        assert!(!w.env.home.join(".claude/skills/alpha").exists());
+        assert!(!w.env.home.join(".claude/skills/beta").exists());
+        assert_eq!(w.st("beta", 0), Status::NotInstalled);
     }
 
     #[test]

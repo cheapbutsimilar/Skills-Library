@@ -128,6 +128,7 @@ and no file content leaves your computer (a GitHub import only asks the GitHub A
 - **Six engines, 62 rules** — prompt injection and hidden instructions, obfuscation, install hooks and supply chain, exfiltration,
   shell execution and sandbox escape, and trust signals (repository age, stars, license … — for GitHub imports).
 - **Verdict** — a 0–100 risk score: **SAFE** (0–9), **CAUTION** (10–49), **BLOCK** (50–100). Any critical finding is a BLOCK.
+  A scan that could not read everything (a file over 2 MB, more than 5,000 files / 80 MB, an unreadable file) is never SAFE.
 - **Import gate** — GitHub URLs, folders, ZIP / `.skill` files, single `.md` files, drag and drop and share codes are scanned
   before anything is saved. SAFE goes straight in. CAUTION shows the findings and waits for you to confirm.
   BLOCK is held back by default and shows the evidence (file · line · rule ID · why); importing anyway takes an explicit checkbox.

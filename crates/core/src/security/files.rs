@@ -269,6 +269,14 @@ pub struct LoadNotes {
     pub unreadable: Vec<String>,
 }
 
+impl LoadNotes {
+    /// 읽지 못한 부분이 있어요 (한도에 걸림, 큰 파일의 앞부분만 봄, 읽지 못한 파일).
+    /// 따라가지 않은 심볼릭 링크는 여기 들지 않아요 — 그건 가져오지도 않는 것이라서요.
+    pub fn partial(&self) -> bool {
+        self.capped || self.truncated > 0 || !self.unreadable.is_empty()
+    }
+}
+
 pub struct LoadResult {
     pub files: Vec<ScanFile>,
     pub notes: LoadNotes,
@@ -408,7 +416,10 @@ pub fn load_single_file(path: &Path, display: Option<&str>) -> io::Result<LoadRe
     let shown = display.map(str::to_string).unwrap_or_else(|| path.to_string_lossy().into_owned());
     let mut file = make_file(&context_path(&shown), &buf);
     file.size = meta.len();
-    Ok(LoadResult { files: vec![file], notes: LoadNotes::default() })
+    file.truncated = meta.len() > MAX_FILE_BYTES as u64;
+    let notes =
+        LoadNotes { truncated: u32::from(file.truncated && file.kind != FileKind::Binary), ..Default::default() };
+    Ok(LoadResult { files: vec![file], notes })
 }
 
 /// 파일 하나의 경로를 분류·표시용으로 다듬어요 (폴더는 남기고, 드라이브 글자와 앞의 `/`는 떼요).

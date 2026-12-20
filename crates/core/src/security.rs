@@ -42,7 +42,7 @@ pub use files::{
 };
 pub use tables::RULE_META;
 pub use verdict::{
-    apply_unverified_floor, assess, build_guidance, sort_findings, Assessment, BLOCK_THRESHOLD,
+    apply_partial_floor, apply_unverified_floor, assess, build_guidance, sort_findings, Assessment, BLOCK_THRESHOLD,
     CAUTION_THRESHOLD, TRUST_SCORE_CAP,
 };
 
@@ -420,6 +420,21 @@ fn unverified_reason(input: &AnalysisInput) -> Option<String> {
     None
 }
 
+/// 일부만 읽었으면 그 이유 (전부 읽었으면 `None`).
+fn partial_reason(notes: &LoadNotes) -> Option<String> {
+    let mut parts = Vec::new();
+    if notes.capped {
+        parts.push("The scan stopped at its size limit (5000 files / 80 MB); the remaining files were not read.".to_string());
+    }
+    if notes.truncated > 0 {
+        parts.push(format!("{} file(s) larger than 2 MB were analysed only up to that limit.", notes.truncated));
+    }
+    if !notes.unreadable.is_empty() {
+        parts.push(format!("{} file(s) could not be read.", notes.unreadable.len()));
+    }
+    (!parts.is_empty()).then(|| parts.join(" "))
+}
+
 /// 분석 → 점수·판정 → 안내까지 한 번에 해요.
 pub fn evaluate(input: &AnalysisInput, notes: LoadNotes) -> ScanReport {
     let (findings, engines) = analyze(input);
@@ -429,6 +444,12 @@ pub fn evaluate(input: &AnalysisInput, notes: LoadNotes) -> ScanReport {
     if let Some(reason) = &unverified {
         (assessment, guidance) = {
             let (a, g) = apply_unverified_floor(assessment, guidance, reason);
+            (a, Some(g))
+        };
+    } else if let Some(reason) = partial_reason(&notes) {
+        // 원본과 다른 점: 읽지 못한 부분이 있으면 SAFE로 두지 않아요 ([`apply_partial_floor`]).
+        (assessment, guidance) = {
+            let (a, g) = apply_partial_floor(assessment, guidance, &reason);
             (a, Some(g))
         };
     }

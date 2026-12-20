@@ -4,7 +4,7 @@
 //! 룰 제목 · 설명 · 조치와 안내를 한국어로 바꿔요. 건마다 붙는 근거(`detail` — 어떤 패턴이
 //! 걸렸는지)는 원본 그대로 영어예요.
 
-use super::verdict::{sort_findings, UNVERIFIED_LABEL};
+use super::verdict::{sort_findings, PARTIAL_LABEL, UNVERIFIED_LABEL};
 use super::{rule_meta, Finding, Guidance, ScanReport, Severity, Verdict};
 
 /// 룰 하나의 한국어 설명.
@@ -279,6 +279,24 @@ fn guidance_ko(report: &ScanReport, findings: &[Finding]) -> Option<Guidance> {
             "내용 미확인 ({UNVERIFIED_LABEL}): {reason} 설치될 코드를 읽지 못했으니 안전하다는 뜻이 아니에요. 소스를 받아 온 뒤(저장소 복제, 압축 풀기) 그 폴더를 검사하고 나서 설치하세요."
         ));
     }
+    let partial = report.content_verified && report.notes.partial();
+    if partial {
+        let n = &report.notes;
+        let mut why: Vec<String> = Vec::new();
+        if n.capped {
+            why.push("한도(파일 5,000개 · 80MB)에 걸려 나머지 파일을 읽지 못했어요.".to_string());
+        }
+        if n.truncated > 0 {
+            why.push(format!("2MB를 넘는 파일 {}개는 앞부분만 분석했어요.", n.truncated));
+        }
+        if !n.unreadable.is_empty() {
+            why.push(format!("파일 {}개를 읽지 못했어요.", n.unreadable.len()));
+        }
+        steps.push(format!(
+            "일부만 검사 ({PARTIAL_LABEL}): {} 읽지 못한 부분에는 무엇이든 들어 있을 수 있어서, 이 결과는 그 부분을 보증하지 않아요. 설치하기 전에 그 파일들을 직접 확인하세요.",
+            why.join(" ")
+        ));
+    }
     let mut seen: Vec<&str> = Vec::new();
     for f in &relevant {
         if seen.contains(&f.rule_id.as_str()) {
@@ -297,6 +315,8 @@ fn guidance_ko(report: &ScanReport, findings: &[Finding]) -> Option<Guidance> {
         "설치하지 마세요. 악성이거나 악성 코드와 구별할 수 없는 패턴이 들어 있어요. 일부만 설치하려고 하지 말고, 무엇이 발견됐는지 먼저 확인하세요."
     } else if !report.content_verified && !had_findings {
         "내용을 확인하지 못했어요. 여기서는 발견된 것이 없다고 안전한 게 아니에요 — 설치될 내용을 하나도 분석하지 못했어요. 이 결과만 보고 설치하지 마세요."
+    } else if partial && !had_findings {
+        "일부만 검사했어요. 분석하지 못한 부분이 있어서, 발견된 것이 없다고 안전한 게 아니에요. 검사하지 못한 파일을 확인한 뒤에 설치하세요."
     } else {
         steps.push("그래도 진행한다면: 정확한 버전·커밋으로 고정하고, 설치 스크립트를 끈 채로 설치하고(예: `npm install --ignore-scripts`), 권한은 최소한만 주세요.".to_string());
         "아래 항목을 확인한 뒤에만 설치하세요. 발견된 내용을 먼저 살펴보고 직접 확인해 주세요."

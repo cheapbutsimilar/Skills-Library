@@ -99,6 +99,34 @@ pub fn apply_unverified_floor(
     )
 }
 
+pub const PARTIAL_LABEL: &str = "SCAN INCOMPLETE";
+
+/// 일부만 읽었을 때 (한도에 걸렸거나, 큰 파일의 앞부분만 봤거나, 읽지 못한 파일이 있을 때).
+/// 원본(mcp-firewall)은 이런 일을 알림으로만 남기지만, 이 앱은 SAFE면 묻지 않고 가져오고 설치하니까
+/// 읽지 못한 부분이 있는 결과는 CAUTION 아래로 내리지 않아요.
+pub fn apply_partial_floor(
+    assessment: Assessment,
+    guidance: Option<Guidance>,
+    reason: &str,
+) -> (Assessment, Guidance) {
+    let step = format!(
+        "{PARTIAL_LABEL}: {reason} The part that was not read can hold anything, so this result does not cover it. Review those files yourself before installing."
+    );
+    if assessment.verdict != Verdict::Safe {
+        let g = guidance.unwrap_or(Guidance { summary: String::new(), steps: Vec::new() });
+        let mut steps = vec![step];
+        steps.extend(g.steps);
+        return (assessment, Guidance { summary: g.summary, steps });
+    }
+    (
+        Assessment { verdict: Verdict::Caution, score: assessment.score.max(CAUTION_THRESHOLD) },
+        Guidance {
+            summary: "Scan incomplete. Part of the content was not analysed, so no finding does not mean safe here. Review the unscanned files before installing.".to_string(),
+            steps: vec![step],
+        },
+    )
+}
+
 /// 심각한 것부터, 그다음 룰 ID · 파일 · 줄 순서.
 pub fn sort_findings(mut findings: Vec<Finding>) -> Vec<Finding> {
     findings.sort_by(|a, b| {

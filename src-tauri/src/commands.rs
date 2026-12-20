@@ -137,8 +137,10 @@ pub struct SaveResult {
 fn finish_save(app: &AppHandle, st: &AppState, slug: String, renamed_from: Option<String>) -> SaveResult {
     let mut errors = Vec::new();
     if let Some(old) = renamed_from {
-        errors.extend(st.with_ops(|ctx, targets, _| ops::follow_rename(ctx, &old, &slug, targets)));
         st.security.rename(&old, &slug);
+        // 이름과 함께 바뀐 내용이 BLOCK 판정이면 새 이름으로 설치하지 않아요 (설치 게이트).
+        let blocked = !st.security.blocked_among(&st.library(), std::slice::from_ref(&slug)).is_empty();
+        errors.extend(st.with_ops(|ctx, targets, _| ops::follow_rename(ctx, &old, &slug, targets, blocked)));
     }
     let (synced, errs) = auto_sync(st, std::slice::from_ref(&slug));
     errors.extend(errs);

@@ -62,17 +62,36 @@ struct Pair<'a> {
     sink: &'a Hit,
 }
 
+/// 오름차순으로 쌓인 두 줄 번호 목록 사이의 가장 가까운 거리. 둘 중 하나가 비면 `None`.
+/// 모든 쌍을 비교하지 않고 두 목록을 한 번씩만 훑어요 (같은 줄이 수만 번 걸리는 파일도 금방 끝나요).
+fn min_distance(xs: &[u32], ys: &[u32]) -> Option<u32> {
+    let (mut i, mut j) = (0, 0);
+    let mut best: Option<u32> = None;
+    while i < xs.len() && j < ys.len() {
+        let d = xs[i].abs_diff(ys[j]);
+        if best.is_none_or(|b| d < b) {
+            best = Some(d);
+        }
+        if d == 0 {
+            break;
+        }
+        if xs[i] < ys[j] {
+            i += 1;
+        } else {
+            j += 1;
+        }
+    }
+    best
+}
+
+/// 가장 가까운 (출처, 내보내는 곳) 쌍. 거리가 같으면 먼저 나온 쌍을 골라요 (원본과 같은 순서).
 fn nearest<'a>(a: &'a [Hit], b: &'a [Hit]) -> Option<Pair<'a>> {
     let mut best: Option<Pair<'a>> = None;
     for source in a {
         for sink in b {
-            for x in &source.lines {
-                for y in &sink.lines {
-                    let distance = x.abs_diff(*y);
-                    if best.as_ref().is_none_or(|p| distance < p.distance) {
-                        best = Some(Pair { distance, source, sink });
-                    }
-                }
+            let Some(distance) = min_distance(&source.lines, &sink.lines) else { continue };
+            if best.as_ref().is_none_or(|p| distance < p.distance) {
+                best = Some(Pair { distance, source, sink });
             }
         }
     }
@@ -221,4 +240,57 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
 
 pub fn engine() -> Engine {
     Engine { id: Category::Exfiltration, title: "Exfiltration", rules: &RULES, skip: None, run: Some(run) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hit(label: &'static str, lines: Vec<u32>) -> Hit {
+        Hit { file: "a.js".into(), line: lines[0], lines, label, text: String::new(), weak: false }
+    }
+
+    /// 예전 방식: 모든 쌍을 비교해요.
+    fn brute(xs: &[u32], ys: &[u32]) -> Option<u32> {
+        xs.iter().flat_map(|x| ys.iter().map(move |y| x.abs_diff(*y))).min()
+    }
+
+    #[test]
+    fn min_distance_matches_the_pairwise_search() {
+        // 작은 의사 난수로 만든 오름차순 목록 (같은 줄이 겹치는 경우 포함).
+        let mut seed = 0x2545_F491u32;
+        let mut next = move |m: u32| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed % m
+        };
+        for _ in 0..500 {
+            let mut list = || {
+                let n = 1 + next(8);
+                let mut v: Vec<u32> = (0..n).map(|_| 1 + next(60)).collect();
+                v.sort_unstable();
+                v
+            };
+            let (a, b) = (list(), list());
+            assert_eq!(min_distance(&a, &b), brute(&a, &b), "{a:?} / {b:?}");
+        }
+        assert_eq!(min_distance(&[], &[3]), None);
+    }
+
+    #[test]
+    fn nearest_keeps_the_first_closest_pair_and_scales() {
+        let a = [hit("env", vec![10, 40]), hit("ssh", vec![22])];
+        let b = [hit("fetch", vec![12]), hit("curl", vec![20, 38])];
+        let p = nearest(&a, &b).unwrap();
+        // 거리 2가 세 번 나와요 (env↔fetch, env↔curl, ssh↔curl) — 먼저 나온 쌍을 골라요.
+        assert_eq!((p.distance, p.source.label, p.sink.label), (2, "env", "fetch"));
+
+        // 같은 줄이 5만 번 걸리는 파일: 모든 쌍을 비교하면 25억 번이에요.
+        let many: Vec<u32> = (1..=50_000).collect();
+        let (a, b) = ([hit("env", many.clone())], [hit("fetch", many)]);
+        let started = std::time::Instant::now();
+        assert_eq!(nearest(&a, &b).unwrap().distance, 0);
+        assert!(started.elapsed().as_secs() < 2);
+    }
 }

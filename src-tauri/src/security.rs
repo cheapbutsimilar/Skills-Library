@@ -523,4 +523,18 @@ mod tests {
         }
         assert!(report["guidance"]["steps"].as_array().is_some_and(|s| s.len() >= 2));
     }
+
+    /// 한도(파일당 2MB) 뒤에 숨긴 내용은 검사하지 못해요 — 그런 스킬은 묻지 않고 들여보내지 않아요.
+    #[test]
+    fn oversized_files_are_held_for_confirmation() {
+        let w = World::new("oversized");
+        let mut big = "plain notes line\n".repeat(2 * 1024 * 1024 / 17 + 1);
+        big.push_str(BLOCK);
+        let dir = w.skill("big-notes", CLEAN, &[("notes.md", &big)]);
+        let out = w.import(&[dir]);
+        assert!(out.slugs.is_empty() && out.errors.is_empty(), "{:?} {:?}", out.slugs, out.errors);
+        assert_eq!(out.pending.len(), 1);
+        assert_eq!(out.pending[0].report.report.verdict, Verdict::Caution);
+        assert!(!w.lib.exists("big-notes"));
+    }
 }
