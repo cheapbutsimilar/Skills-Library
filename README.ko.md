@@ -16,7 +16,7 @@ Claude · Claude Code · Codex · Gemini CLI · Grok Build · Antigravity · Cur
 | Windows | `…_x64-setup.exe` | 설치 파일을 실행해요 |
 | macOS | `…_universal.dmg` | 열어서 **Skills Library**를 **응용 프로그램** 폴더로 끌어다 놓아요 |
 
-한 번 설치하면 두 플랫폼 모두 앱이 알아서 업데이트해요. 설치 파일은 이 저장소의 공개
+앱이 새 버전을 자동으로 확인하고 설치 전에 물어봐요. 설정의 **패치노트 보기**에서 이전 버전의 변경 사항을 읽을 수 있어요. 설치 파일은 이 저장소의 공개
 [릴리스 워크플로](.github/workflows/release.yml)가 만들고, 자동 업데이트는 모두 앱의 업데이트 서명으로 검증해요.
 
 > **Windows SmartScreen 경고** — 설치 파일에 아직 유료 코드 서명 인증서가 없어서, 처음 실행할 때
@@ -44,7 +44,7 @@ Claude · Claude Code · Codex · Gemini CLI · Grok Build · Antigravity · Cur
 - **GitHub에서 가져오기** — 저장소나 하위 폴더 주소(`https://github.com/owner/repo`, `…/tree/branch/path`)를 붙여 넣으면
   `SKILL.md`가 있는 폴더를 내려받아 검사한 뒤 라이브러리에 바로 넣어요. 폴더·ZIP·`.skill` 파일은 물론 `.md` 파일 하나만으로도 가져올 수 있고(머리말이 없으면 파일 이름·첫 문단으로 채워요), 창에 끌어다 놓아도 돼요.
   처음 켜면 이미 설치된 스킬을 라이브러리로 복사해 와요(원본은 그대로).
-- **가져오기·설치 전 보안 검사** — 모든 스킬을 앱에 내장된 [mcp-firewall](https://github.com/cheapbutsimilar/mcp-firewall)의 Rust 포팅(엔진 6개 · 룰 62개, Node.js 불필요)으로
+- **가져오기·설치 전 보안 검사** — 모든 스킬을 앱에 내장된 [mcp-firewall](https://github.com/cheapbutsimilar/mcp-firewall)의 Rust 포팅(엔진 6개 · 룰 65개, Node.js 불필요)으로
   정적 검사해서 **SAFE / CAUTION / BLOCK**과 0~100 위험 점수로 판정해요. [보안 검사](#보안-검사)를 보세요.
 - **공유 코드로 주고받기** — 스킬 일부나 라이브러리 전체를 골라 **공유**를 누르면 `AB3K9MZ` 같은 7자리 코드와 링크가 나와요.
   다른 컴퓨터에서는 **가져오기**에 코드나 링크를 붙여 넣기만 하면 같은 스킬이 그 라이브러리에 들어와요.
@@ -125,7 +125,9 @@ Claude · Claude Code · Codex · Gemini CLI · Grok Build · Antigravity · Cur
 검사 엔진은 [mcp-firewall](https://github.com/cheapbutsimilar/mcp-firewall) v0.1.0을 Rust로 옮겨 앱에 넣은 거예요. 따로 설치할 것이 없고, 스킬 안의 어떤 것도 실행하지 않으며,
 파일 내용은 컴퓨터 밖으로 나가지 않아요 (GitHub에서 가져올 때만 GitHub API에 저장소 공개 정보를 물어봐요).
 
-- **엔진 6개, 룰 62개** — 프롬프트 인젝션·숨긴 지시, 난독화, 설치 훅·공급망, 정보 유출, 셸 실행·격리 우회,
+- **심층 검사 (SkillSpector)** 는 선택 기능이에요. `uv tool install --python 3.13 skillspector`로 설치하고 AI 제공자를 설정하세요.
+  심층 검사를 누르면 외부 CLI가 설정에 따라 스킬 내용을 외부 서비스로 보낼 수 있어요. 결과는 내장 판정과 별도로 표시해요.
+- **엔진 6개, 룰 65개** (기존 62개와 도구 설명 오염·의존성 소스 리디렉션·과도한 권한 요구) — 프롬프트 인젝션·숨긴 지시, 난독화, 설치 훅·공급망, 정보 유출, 셸 실행·격리 우회,
   신뢰 신호(저장소 나이·스타·라이선스 … — GitHub에서 가져올 때).
 - **판정** — 위험 점수 0~100: **SAFE**(0~9), **CAUTION**(10~49), **BLOCK**(50~100). 치명 등급이 하나라도 나오면 BLOCK이에요.
   다 읽지 못한 검사(2MB를 넘는 파일, 파일 5,000개 · 80MB 초과, 읽지 못한 파일)는 SAFE가 되지 않아요.

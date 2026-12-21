@@ -2,10 +2,10 @@
 //!
 //! 검사 엔진은 core(`skillslib_core::security`)에 있어요. 여기서는 결과를 `security.json`에
 //! 기억하고, 가져오기 직전에 검사해서 SAFE가 아니면 임시 폴더에 붙잡아 두고, 설치 직전에
-//! 마지막 결과가 BLOCK인지 확인해요. 검사는 읽기만 하고 아무것도 실행하지 않아요.
+//! 마지막 결과가 BLOCK인지 확인해요. 내장 검사는 읽기만 하고, 선택형 심층 검사는 외부 CLI를 호출해요.
 
 use crate::state::AppState;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use skillslib_core::library::{self, Library};
 use skillslib_core::security::store::{self, Record, Store};
 use skillslib_core::security::{self, l10n, GitHubMeta, ScanReport, Verdict};
@@ -13,6 +13,9 @@ use skillslib_core::snapshot::Snapshot;
 use skillslib_core::{fsutil, tr};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::time::Duration;
+use tokio::{process::Command, time::timeout};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use tauri::{AppHandle, Emitter, Manager};
@@ -536,5 +539,141 @@ mod tests {
         assert_eq!(out.pending.len(), 1);
         assert_eq!(out.pending[0].report.report.verdict, Verdict::Caution);
         assert!(!w.lib.exists("big-notes"));
+    }
+}
+
+// 선택형 외부 검사. 내장 검사 기록과 설치 판정에는 반영하지 않아요.
+#[derive(Deserialize, Serialize)]
+pub struct DeepReport {
+    risk_assessment: Risk,
+    issues: Vec<Issue>,
+    #[serde(default)]
+    analysis_completeness: Option<Completeness>,
+    #[serde(default)]
+    execution_successful: Option<bool>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Risk {
+    score: f64,
+    severity: String,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Completeness {
+    is_complete: bool,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Issue {
+    severity: String,
+    category: Option<String>,
+    finding: Option<String>,
+    explanation: Option<String>,
+    location: Option<IssueLocation>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct IssueLocation {
+    file: Option<String>,
+    start_line: Option<u32>,
+}
+
+fn parse_deep_report(data: &[u8]) -> Option<DeepReport> {
+    let report: DeepReport = serde_json::from_slice(data).ok()?;
+    let risk = &report.risk_assessment;
+    if report.execution_successful == Some(false) || !(0.0..=100.0).contains(&risk.score)
+        || risk.severity.trim().is_empty()
+    {
+        return None;
+    }
+    Some(report)
+}
+
+fn cli(path: &Path) -> Command {
+    let mut cmd = Command::new(path);
+    cmd.kill_on_drop(true).stdin(Stdio::null()).stderr(Stdio::null());
+    #[cfg(windows)]
+    cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    cmd
+}
+
+async fn skillspector(app: &AppHandle) -> Option<PathBuf> {
+    let mut paths = vec![PathBuf::from("skillspector")];
+    let exe = if cfg!(windows) { "skillspector.exe" } else { "skillspector" };
+    for key in ["UV_TOOL_BIN_DIR", "XDG_BIN_HOME"] {
+        if let Some(bin) = std::env::var_os(key).map(PathBuf::from).filter(|p| p.is_absolute()) {
+            paths.push(bin.join(exe));
+        }
+    }
+    if let Ok(home) = app.path().home_dir() {
+        paths.push(home.join(".local/bin").join(exe));
+    }
+    for path in paths {
+        let mut cmd = cli(&path);
+        let probe = cmd.arg("--help").stdout(Stdio::null()).status();
+        if matches!(timeout(Duration::from_secs(5), probe).await, Ok(Ok(status)) if status.success()) {
+            return Some(path);
+        }
+    }
+    None
+}
+
+#[tauri::command]
+pub async fn skillspector_available(app: AppHandle) -> bool {
+    skillspector(&app).await.is_some()
+}
+
+#[tauri::command]
+pub async fn deep_scan(app: AppHandle, slug: String) -> Result<DeepReport, String> {
+    let lib = app.state::<AppState>().library();
+    let invalid = || tr!("올바른 스킬 폴더가 아니에요", "Invalid skill directory");
+    if !fsutil::safe_rel(&slug) || slug.contains(['/', '\\']) || slug.starts_with('.') {
+        return Err(invalid());
+    }
+    let root = lib.dir.canonicalize().map_err(|_| invalid())?;
+    let dir = lib.path(&slug).canonicalize().map_err(|_| invalid())?;
+    if dir.parent() != Some(&root) || !dir.join("SKILL.md").is_file() || dir != root.join(&slug) {
+        return Err(invalid());
+    }
+    let failed = || tr!("SkillSpector 검사를 완료하지 못했어요. CLI의 AI 제공자와 API 키 설정을 확인해 주세요.",
+                        "SkillSpector could not complete the scan. Check the AI provider and API key in your CLI configuration.");
+    let scan = async {
+        let path = skillspector(&app).await.ok_or_else(failed)?;
+        let output = cli(&path).arg("scan").arg(dir).args(["--format", "json"])
+            .output().await.map_err(|_| failed())?;
+        // 위험 탐지 또는 부분 검사도 정상 JSON과 함께 코드 1을 반환해요.
+        if !matches!(output.status.code(), Some(0 | 1)) {
+            return Err(failed());
+        }
+        parse_deep_report(&output.stdout).ok_or_else(failed)
+    };
+    timeout(Duration::from_secs(30), scan).await
+        .map_err(|_| tr!("SkillSpector 검사가 30초를 넘겨 중단했어요", "SkillSpector timed out after 30 seconds"))?
+}
+
+#[cfg(test)]
+mod deep_tests {
+    use super::*;
+
+    #[test]
+    fn parses_skillspector_json() {
+        let report = parse_deep_report(br#"{"risk_assessment":{"score":81,"severity":"HIGH"},
+            "analysis_completeness":{"is_complete":false},
+            "issues":[{"severity":"HIGH","finding":"Unexpected access",
+                       "location":{"file":"SKILL.md","start_line":4}}]}"#).unwrap();
+        assert_eq!(report.risk_assessment.score, 81.0);
+        assert_eq!(report.issues[0].finding.as_deref(), Some("Unexpected access"));
+        assert_eq!(report.issues[0].location.as_ref().unwrap().start_line, Some(4));
+        assert!(!report.analysis_completeness.unwrap().is_complete);
+        assert!(parse_deep_report(br#"{"risk_assessment":{"score":0,"severity":"LOW"},"issues":[]}"#).is_some());
+    }
+
+    #[test]
+    fn rejects_failed_or_invalid_reports() {
+        for data in ["bad json", "{}", r#"{"execution_successful":false,"risk_assessment":{"score":0,"severity":"LOW"},"issues":[]}"#,
+                     r#"{"risk_assessment":{"score":101,"severity":"HIGH"},"issues":[]}"#] {
+            assert!(parse_deep_report(data.as_bytes()).is_none());
+        }
     }
 }

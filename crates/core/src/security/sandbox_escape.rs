@@ -174,6 +174,7 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
         Rule { applies: Some(executable_or_config), patterns: Some(&AGENT_TAMPERING), ..Rule::new("SE-008") },
         Rule { applies: Some(text), check: Some(check_reverse_shell), ..Rule::new("SE-009") },
         Rule { applies: Some(executable_agent_doc_or_config), patterns: Some(&PRIVILEGE), ..Rule::new("SE-010") },
+        Rule { applies: Some(|f| f.is_doc() || f.kind == FileKind::Shell), patterns: Some(&super::tables::EXCESS_ACCESS), ..Rule::new("SE-011") },
     ]
 });
 
