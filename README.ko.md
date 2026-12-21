@@ -1,11 +1,52 @@
+<div align="center">
+
 # Skills Library
 
-[English](README.md) | **한국어** | [日本語](README.ja.md) | [简体中文](README.zh-CN.md)
+**모든 에이전트 스킬을 한곳에 — 앱에 내장된 보안 게이트키퍼와 함께.**
+
+[![Built-in Security Gatekeeper — mcp-firewall · native Rust engine](https://img.shields.io/badge/Built--in%20Security%20Gatekeeper-mcp--firewall%20%C2%B7%20native%20Rust%20engine-7C6BFF?style=for-the-badge&labelColor=18181B)](#보안-게이트키퍼)
+
+[![엔진 6개 — 룰 62개](https://img.shields.io/badge/%EC%97%94%EC%A7%84%206%EA%B0%9C-%EB%A3%B0%2062%EA%B0%9C-10B981?style=for-the-badge&labelColor=18181B)](#보안-게이트키퍼)
+[![제로 실행 — 오프라인 · Node.js 불필요](https://img.shields.io/badge/%EC%A0%9C%EB%A1%9C%20%EC%8B%A4%ED%96%89-%EC%98%A4%ED%94%84%EB%9D%BC%EC%9D%B8%20%C2%B7%20Node.js%20%EB%B6%88%ED%95%84%EC%9A%94-7C6BFF?style=for-the-badge&labelColor=18181B)](#보안-게이트키퍼)
+[![판정 — SAFE 0–9 · CAUTION 10–49 · BLOCK 50–100](https://img.shields.io/badge/%ED%8C%90%EC%A0%95-SAFE%200%E2%80%939%20%C2%B7%20CAUTION%2010%E2%80%9349%20%C2%B7%20BLOCK%2050%E2%80%93100-FF453A?style=for-the-badge&labelColor=18181B)](#보안-게이트키퍼)
 
 Claude · Claude Code · Codex · Gemini CLI · Grok Build · Antigravity · Cursor · Windsurf **스킬을 한곳에서 관리하는 데스크톱 앱**이에요.
 스킬 원본은 라이브러리에 두고, 필요한 곳에 설치하고, 고치면 설치된 곳에도 바로 반영해요.
 
-![데모: GitHub 주소로 스킬을 가져와 모든 에이전트에 한 번에 설치하고, 바뀐 설치본을 비교해 덮어쓴 뒤 7자리 코드로 공유해요](docs/screenshots/demo-ko.gif)
+[English](README.md) | **한국어** | [日本語](README.ja.md) | [简体中文](README.zh-CN.md)
+
+</div>
+
+
+## 보안 게이트키퍼
+
+**내장 보안 게이트키퍼(Built-in Security Gatekeeper) — [`mcp-firewall`](https://github.com/cheapbutsimilar/mcp-firewall) 네이티브 Rust 엔진.**
+
+검사 엔진은 `mcp-firewall` v0.1.0을 Rust로 옮겨 앱 안(`crates/core/src/security`)에 그대로 넣었어요. Node.js도, 따로 설치할 것도 없어요.
+스킬 안의 어떤 것도 실행하지 않는 **제로 실행(zero-execution)·오프라인** 사전 검사로, **엔진 6개 · 룰 62개**가 스킬이 에이전트에 닿기 전에 먼저 봐요.
+
+![내장 보안 게이트키퍼 — SAFE 0으로 통과한 가져오기는 바로 들어가고, 프롬프트 인젝션과 자격 증명 유출을 숨긴 스킬은 BLOCK 100으로 막혀 전체 근거 리포트를 보여 줘요](docs/assets/hero-security-gate.gif)
+
+스킬은 에이전트가 그대로 따르는 지시와 스크립트라서, 에이전트에 닿기 전에 앱이 먼저 검사해요.
+스킬 안의 어떤 것도 실행하지 않으며, 파일 내용은 컴퓨터 밖으로 나가지 않아요(GitHub에서 가져올 때만 GitHub API에 저장소 공개 정보를 물어봐요).
+
+- **엔진 6개, 룰 62개** — 프롬프트 인젝션·숨긴 지시(11개), 난독화(10개), 설치 훅·공급망(13개), 정보 유출(4개), 셸 실행·격리 우회(10개),
+  신뢰 신호(14개 — 저장소 나이·스타·라이선스 … — GitHub에서 가져올 때).
+- **판정** — 위험 점수 0~100: **SAFE**(0~9), **CAUTION**(10~49), **BLOCK**(50~100). 치명 등급이 하나라도 나오면 BLOCK이에요.
+  신뢰 신호는 최대 20점까지만 더해서 혼자서는 BLOCK을 만들지 못해요.
+  다 읽지 못한 검사(2MB를 넘는 파일, 파일 5,000개 · 80MB 초과, 읽지 못한 파일)는 SAFE가 되지 않아요.
+- **가져오기 게이트** — GitHub 주소, 폴더, ZIP / `.skill`, `.md` 파일 하나, 끌어다 놓기, 공유 코드 모두 저장하기 직전에 검사해요.
+  SAFE는 바로 들어와요. CAUTION은 탐지 내용을 보여주고 확인을 받아요.
+  BLOCK은 기본으로 막고 근거(파일 · 줄 · 룰 ID · 설명)를 보여줘요. 그래도 가져오려면 체크박스로 한 번 더 확인해야 해요.
+- **설치 게이트** — 마지막 검사가 BLOCK인 스킬을 에이전트에 설치하거나 Claude 앱용 ZIP으로 내보내려 하면 같은 경고와 체크박스가 먼저 떠요.
+  전체 설치, 업데이트 모두 적용, 자동 동기화는 BLOCK 스킬을 건너뛰고 어떤 스킬인지 알려줘요.
+- **배지와 근거** — 스킬 카드와 스킬 화면에 판정과 점수가 보여요. 누르면 탐지 건마다 룰, 파일과 줄, 걸린 글자, 왜 위험한지,
+  어떻게 고치는지를 보여주고, 고친 뒤에는 **재스캔**을 눌러 다시 검사해요. 내용이 바뀐 스킬은 백그라운드에서 다시 검사해요.
+
+이미 컴퓨터에 있던 스킬(첫 실행 때 가져오기, 설치 위치에서 가져오기, 고친 설치본 가져오기)은 막지 않아요. 가져온 직후에 검사해서 배지를 달아요.
+정적 검사는 위험을 줄여 주지만 보증은 아니에요 — 설치하는 스킬은 직접 한 번 읽어 보세요.
+
+`cargo test --workspace`는 엔진과 함께 옮겨 온 원본의 룰 케이스와 픽스처(`crates/core/tests/fixtures/mcp-firewall` — 읽기만 하는 무해한 본보기)를 돌려요.
 
 ## 내려받기
 
@@ -44,8 +85,10 @@ Claude · Claude Code · Codex · Gemini CLI · Grok Build · Antigravity · Cur
 - **GitHub에서 가져오기** — 저장소나 하위 폴더 주소(`https://github.com/owner/repo`, `…/tree/branch/path`)를 붙여 넣으면
   `SKILL.md`가 있는 폴더를 내려받아 검사한 뒤 라이브러리에 바로 넣어요. 폴더·ZIP·`.skill` 파일은 물론 `.md` 파일 하나만으로도 가져올 수 있고(머리말이 없으면 파일 이름·첫 문단으로 채워요), 창에 끌어다 놓아도 돼요.
   처음 켜면 이미 설치된 스킬을 라이브러리로 복사해 와요(원본은 그대로).
-- **가져오기·설치 전 보안 검사** — 모든 스킬을 앱에 내장된 [mcp-firewall](https://github.com/cheapbutsimilar/mcp-firewall)의 Rust 포팅(엔진 6개 · 룰 62개, Node.js 불필요)으로
-  정적 검사해서 **SAFE / CAUTION / BLOCK**과 0~100 위험 점수로 판정해요. [보안 검사](#보안-검사)를 보세요.
+- **가져오기·설치 전 보안 게이트키퍼** — 모든 스킬을 앱에 내장된 **[mcp-firewall](https://github.com/cheapbutsimilar/mcp-firewall)의 Rust 포팅**(엔진 6개 · 룰 62개, 제로 실행·오프라인, Node.js 불필요)으로
+  정적 검사해서 **SAFE / CAUTION / BLOCK**과 0~100 위험 점수로 판정해요. [보안 게이트키퍼](#보안-게이트키퍼)를 보세요.
+- **다중 선택·일괄 삭제** — 카드의 체크박스를 누르거나 라이브러리 그리드에서 선택 박스를 끌어(Shift로 추가, Ctrl/⌘로 토글) 여러 스킬을 고른 뒤, 확인 창을 거쳐 한 번에 지워요. [다중 선택, 드래그 박스 & 휴지통](#다중-선택-드래그-박스--휴지통)을 보세요.
+- **휴지통·원클릭 복원** — 지운 스킬은 **휴지통 (n)** 탭으로 가고, 거기서 한 번에 복원하거나 영구 삭제해요. 설치본과 심링크는 기본으로 유지돼요. [다중 선택, 드래그 박스 & 휴지통](#다중-선택-드래그-박스--휴지통)을 보세요.
 - **공유 코드로 주고받기** — 스킬 일부나 라이브러리 전체를 골라 **공유**를 누르면 `AB3K9MZ` 같은 7자리 코드와 링크가 나와요.
   다른 컴퓨터에서는 **가져오기**에 코드나 링크를 붙여 넣기만 하면 같은 스킬이 그 라이브러리에 들어와요.
   검사·중복 처리는 ZIP 가져오기와 똑같고, 묶음은 2MB까지·30일 뒤 자동 만료예요.
@@ -59,6 +102,8 @@ Claude · Claude Code · Codex · Gemini CLI · Grok Build · Antigravity · Cur
 - **어디서든 검색** — <kbd>Ctrl+Alt+K</kbd>(macOS는 <kbd>⌥⌘K</kbd>)로 창을 열고 바로 검색해요. 트레이에 머물면서 새 스킬이 생기면 알려줘요.
 - **한국어·영어** — 운영체제 언어를 따라가고, **일반 › 언어**에서 바꿀 수 있어요.
 
+![데모: GitHub 주소로 스킬을 가져와 모든 에이전트에 한 번에 설치하고, 바뀐 설치본을 비교해 덮어쓴 뒤 7자리 코드로 공유해요](docs/screenshots/demo-ko.gif)
+
 | 라이브러리 | 차이 비교 |
 |---|---|
 | ![라이브러리](docs/screenshots/ko/library.png) | ![차이 비교](docs/screenshots/ko/diff.png) |
@@ -68,6 +113,29 @@ Claude · Claude Code · Codex · Gemini CLI · Grok Build · Antigravity · Cur
 | ![공유](docs/screenshots/ko/share.png) | ![편집](docs/screenshots/ko/skill-edit.png) |
 | **테마** | **설치 위치** |
 | ![테마](docs/screenshots/ko/look.png) | ![설치 위치](docs/screenshots/ko/targets.png) |
+
+## 다중 선택, 드래그 박스 & 휴지통
+
+![스킬 카드 네 개 위로 보라색 선택 박스를 끌어 고르고, "스킬 4개를 휴지통으로 이동할까요?" 확인 창을 거쳐 휴지통으로 옮긴 뒤, 휴지통 (4) 탭에서 한 스킬을 복원해요](docs/assets/library-multi-trash.gif)
+
+- **박스로 끌어 고르기, 체크박스로 고르기** — 라이브러리 그리드의 빈 곳에서 끌면 박스가 닿는 카드를 모두 골라요(Shift로 추가, Ctrl/⌘로 토글).
+  카드의 체크박스를 눌러도 되고, Shift를 누른 채 누르면 범위를 골라요. 선택 중일 때는 카드를 그냥 눌러도 열리지 않고 선택이 토글돼요.
+- **선택 바** — 라이브러리 아래에 **n개 선택됨 · 전체 선택 · 선택 해제 · 지우기**가 나타나요.
+- **확인 후 일괄 삭제** — **지우기**를 누르면 스킬 이름이 나열된 *“스킬 n개를 휴지통으로 이동할까요?”* 확인 창이 떠요.
+  활성 앱에서 이 도구가 설치한 미수정 설치본도 같이 제거하는 체크박스를 고를 수 있어요. 지워지는 게 아니라 휴지통으로 옮겨지고, 토스트가 휴지통을 알려줘요.
+- **휴지통 탭** — **휴지통 (n)** 필터에 지운 스킬과 삭제 시각이 보여요. **복원**을 누르면 라이브러리로 한 번에 돌아오고, **영구 삭제**(또는 **휴지통 비우기**)는 원본과 휴지통 기록을 되돌릴 수 없이 지워요.
+  복원할 이름의 스킬이 이미 라이브러리에 있으면 덮어쓰지 않고, 이름을 바꾼 뒤 복원하라고 알려줘요.
+- **라인 이펙트** — 선택된 카드에는 보라색 테두리와 부드러운 링(`#7C6BFF`)이 생기고, 선택 중에는 체크박스가 항상 보여서 무엇이 옮겨질지 한눈에 알 수 있어요.
+
+## 원클릭 동기화 & 스킬 건강
+
+![스킬 하나를 열어 "7곳에 모두 설치"를 누르면 Claude Code, Codex, Gemini CLI, Grok Build, Antigravity, Cursor, Windsurf가 모두 "최신"이 되고, 이어서 스킬 건강 리포트를 확인해요](docs/assets/one-click-sync.gif)
+
+- **n곳에 모두 설치** — 스킬의 **설치** 탭이 설치 안 됐거나 업데이트가 있는 켜진 설치 위치 수를 세고, 버튼 한 번으로 전부에 설치해요.
+  각 행이 **설치 안 됨**에서 **최신**으로 바뀌고, 어느 에이전트에 설치했는지 토스트로 알려줘요.
+- **원본 하나, 여러 에이전트** — 같은 스킬이 Claude Code(`~/.claude/skills`), Codex(`~/.agents/skills`), Gemini CLI, Grok Build, Antigravity, Cursor, Windsurf에 들어가고, 이후 수정은 자동 동기화로 모든 설치본에 퍼져요.
+- **그다음엔 비용 확인** — **스킬 건강** 화면이 설치된 스킬이 매 세션 잡아먹는 컨텍스트 고정비(추정), Claude Code 로그에서 읽은 실제 발동 횟수, 죽은 스킬, 비대한 description을 한눈에 보여줘요.
+  값어치가 없는 스킬은 보관하고 언제든 복원할 수 있어요. 자세한 내용은 [스킬 건강 리포트](#스킬-건강-리포트-skill-health-report)에 있어요.
 
 ## 설치 위치
 
@@ -118,29 +186,6 @@ Claude · Claude Code · Codex · Gemini CLI · Grok Build · Antigravity · Cur
 
 화면의 표는 고정비·30일·90일 발동·마지막 발동·상태로 정렬할 수 있어요.
 추정식, 로그 형식, 제한은 [docs/SKILL-HEALTH.md](docs/SKILL-HEALTH.md)에 있어요.
-
-## 보안 검사
-
-스킬은 에이전트가 그대로 따르는 지시와 스크립트라서, 에이전트에 닿기 전에 앱이 먼저 검사해요.
-검사 엔진은 [mcp-firewall](https://github.com/cheapbutsimilar/mcp-firewall) v0.1.0을 Rust로 옮겨 앱에 넣은 거예요. 따로 설치할 것이 없고, 스킬 안의 어떤 것도 실행하지 않으며,
-파일 내용은 컴퓨터 밖으로 나가지 않아요 (GitHub에서 가져올 때만 GitHub API에 저장소 공개 정보를 물어봐요).
-
-- **엔진 6개, 룰 62개** — 프롬프트 인젝션·숨긴 지시, 난독화, 설치 훅·공급망, 정보 유출, 셸 실행·격리 우회,
-  신뢰 신호(저장소 나이·스타·라이선스 … — GitHub에서 가져올 때).
-- **판정** — 위험 점수 0~100: **SAFE**(0~9), **CAUTION**(10~49), **BLOCK**(50~100). 치명 등급이 하나라도 나오면 BLOCK이에요.
-  다 읽지 못한 검사(2MB를 넘는 파일, 파일 5,000개 · 80MB 초과, 읽지 못한 파일)는 SAFE가 되지 않아요.
-- **가져오기 게이트** — GitHub 주소, 폴더, ZIP / `.skill`, `.md` 파일 하나, 끌어다 놓기, 공유 코드 모두 저장하기 직전에 검사해요.
-  SAFE는 바로 들어와요. CAUTION은 탐지 내용을 보여주고 확인을 받아요.
-  BLOCK은 기본으로 막고 근거(파일 · 줄 · 룰 ID · 설명)를 보여줘요. 그래도 가져오려면 체크박스로 한 번 더 확인해야 해요.
-- **설치 게이트** — 마지막 검사가 BLOCK인 스킬을 에이전트에 설치하거나 Claude 앱용 ZIP으로 내보내려 하면 같은 경고와 체크박스가 먼저 떠요.
-  전체 설치, 업데이트 모두 적용, 자동 동기화는 BLOCK 스킬을 건너뛰고 어떤 스킬인지 알려줘요.
-- **배지와 근거** — 스킬 카드와 스킬 화면에 판정과 점수가 보여요. 누르면 탐지 건마다 룰, 파일과 줄, 걸린 글자, 왜 위험한지,
-  어떻게 고치는지를 보여주고, 고친 뒤에는 **재스캔**을 눌러 다시 검사해요. 내용이 바뀐 스킬은 백그라운드에서 다시 검사해요.
-
-이미 컴퓨터에 있던 스킬(첫 실행 때 가져오기, 설치 위치에서 가져오기, 고친 설치본 가져오기)은 막지 않아요. 가져온 직후에 검사해서 배지를 달아요.
-정적 검사는 위험을 줄여 주지만 보증은 아니에요 — 설치하는 스킬은 직접 한 번 읽어 보세요.
-
-`cargo test --workspace`는 엔진과 함께 옮겨 온 원본의 룰 케이스와 픽스처(`crates/core/tests/fixtures/mcp-firewall` — 읽기만 하는 무해한 본보기)를 돌려요.
 
 ## 개발
 
@@ -205,6 +250,7 @@ src-tauri/src/      앱 뼈대: 명령, 트레이, 창, 단축키, 워커, 자�
 ui/shared/          tokens.css, theme.js, i18n.js + i18n-en.js, util.js, icons.js, logos.js, bridge.js
 ui/dashboard/       대시보드 (개요 · 라이브러리 · 스킬 · 설치 위치 · 스킬 건강 · 테마 · 알림·단축키 · 일반)
 scripts/            mock-api.js, preview.js, demo-gif.js, check-ui.js, make-icons.py, make-logos.js
+docs/assets/        README 데모 GIF (보안 게이트키퍼, 다중 선택·휴지통, 원클릭 동기화)
 ```
 
 설정은 앱 데이터 폴더(Windows `%APPDATA%\com.cheapbutsimilar.skillslibrary\settings.json`,
