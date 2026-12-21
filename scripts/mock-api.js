@@ -517,7 +517,43 @@
   }
 
   let n = 0;
+  const trash = new Map();
+  let trashId = 0;
+  function moveToTrash(slug, uninstall) {
+    const skill = need(slug);
+    if (uninstall) for (const { id, enabled } of settings.targets) {
+      const copy = copies[id]?.[slug];
+      if (enabled && copy && man[id]?.[slug] === hash(copy.files)) {
+        delete copies[id][slug];
+        delete man[id][slug];
+      }
+    }
+    const id = String(++trashId);
+    trash.set(id, { id, slug, at: Date.now(), skill });
+    delete lib[slug];
+    delete man['claude-app'][slug];
+  }
+
   const handlers = {
+    trash_list: () => [...trash.values()].reverse().map(({ id, slug, at }) => ({ id, slug, at })),
+    trash_apply: ({ action, ids, uninstall }) => {
+      const errors = [];
+      for (const id of ids) {
+        try {
+          if (action === 'move') moveToTrash(id, uninstall);
+          else {
+            const entry = trash.get(id);
+            if (!entry) throw L('휴지통에 없어요', 'Missing trash entry');
+            if (action === 'restore') {
+              if (lib[entry.slug]) throw L('같은 이름이 이미 있어요', 'Name already exists');
+              lib[entry.slug] = entry.skill;
+            }
+            trash.delete(id);
+          }
+        } catch (e) { errors.push(String(e)); }
+      }
+      return { snapshot: changed(), errors };
+    },
     init: () => ({
       settings: clone(settings), snapshot: snapshot(), version: '0.1.0', platform: qs.get('platform') || 'windows', release: true,
       update: qs.get('update') ? { version: '0.1.42', notes: '' } : null,
@@ -556,12 +592,7 @@
       lib[nu].files['SKILL.md'] = lib[nu].files['SKILL.md'].replace(/^name:.*$/m, 'name: ' + nu);
       return { slug: nu, snapshot: changed() };
     },
-    skill_delete: ({ slug, uninstall }) => {
-      need(slug);
-      if (uninstall) for (const t in copies) if (copies[t][slug] && man[t][slug] === hash(copies[t][slug].files)) { delete copies[t][slug]; delete man[t][slug]; }
-      delete lib[slug]; delete man['claude-app'][slug];
-      return changed();
-    },
+    skill_delete: ({ slug, uninstall }) => { moveToTrash(slug, uninstall); return changed(); },
     health_report: () => healthReport(),
     skill_archive: ({ slugs }) => {
       const done = [], errors = [];

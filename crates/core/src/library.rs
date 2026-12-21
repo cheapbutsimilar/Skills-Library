@@ -2,6 +2,9 @@
 //! 태그·즐겨찾기 같은 부가 정보는 `<library>/.skills-library.json`에 둬서 폴더째 옮겨도 따라가요.
 //! 보관한 스킬은 `<library>/_archive/<slug>/`에 있어요 ([`crate::health::archive`]). 스킬 목록에는 나오지 않아요.
 
+mod trash;
+pub use trash::TrashEntry;
+
 use crate::atomic;
 use crate::fsutil::{self, join_rel, safe_rel};
 use crate::skill::{self, SKILL_FILE};
@@ -311,15 +314,6 @@ impl Library {
         meta.skills.insert(new.clone(), m);
         self.save_meta(&meta)?;
         Ok(new)
-    }
-
-    pub fn delete(&self, slug: &str, trash: &Path) -> Result<(), String> {
-        Self::check_slug(slug)?;
-        fsutil::move_to_trash(&self.path(slug), trash, &format!("library-{slug}"))
-            .map_err(|e| tr!("지우지 못했어요 — {e}", "Could not delete — {e}"))?;
-        self.update_meta(|m| {
-            m.skills.remove(slug);
-        })
     }
 
     /// 다른 폴더의 스킬을 라이브러리로 복사해요. name이 올바르면 그걸 폴더 이름으로 써요.

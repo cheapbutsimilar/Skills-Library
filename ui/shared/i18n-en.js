@@ -3,6 +3,23 @@
 (function () {
   'use strict';
   window.SL_I18N_EN = {
+    "{name} 선택": "Select {name}",
+    "삭제 시각 {date}": "Deleted {date}",
+    "영구 삭제": "Delete permanently",
+    "{n}개 선택됨": "{n} selected",
+    "전체 선택": "Select all",
+    "선택 해제": "Clear selection",
+    "휴지통으로 이동되며 언제든 복원할 수 있습니다.": "These skills will move to the trash. You can restore them at any time.",
+    "설치본과 심링크는 기본적으로 유지됩니다. 원본을 복원할 때까지 심링크는 작동하지 않을 수 있습니다.": "Installed copies and symlinks are kept by default. Symlinks may stop working until you restore the originals.",
+    "원본과 휴지통 기록을 영구 삭제합니다. 이 작업은 되돌릴 수 없습니다.": "This permanently deletes the originals and their trash records. You cannot undo this.",
+    "스킬 {n}개를 휴지통으로 이동할까요?": "Move {n} skill(s) to the trash?",
+    "스킬 {n}개를 영구 삭제할까요?": "Permanently delete {n} skill(s)?",
+    "휴지통으로 이동": "Move to trash",
+    "활성 앱에서 이 도구가 설치한 미수정 설치본도 제거 (복원 시 재설치하지 않음)": "Also remove unmodified copies installed by this tool in enabled apps. Restoring will not reinstall them.",
+    "영구 삭제했어요": "Deleted permanently",
+    "휴지통이 비어 있어요": "Trash is empty",
+    "휴지통 ({n})": "Trash ({n})",
+    "휴지통 비우기": "Empty trash",
     "설치 안 됨": "Not installed",
     "최신": "Up to date",
     "업데이트 있음": "Update available",

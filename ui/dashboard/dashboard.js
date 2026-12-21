@@ -23,7 +23,7 @@
     dataDir: '', defaultLibrary: '', hotkeyError: null, firstImported: 0,
     page: 'overview', slug: null, tab: 'install', detail: null,
     draft: null, issues: null, file: null,
-    q: '', tag: null, filter: 'all',
+    q: '', tag: null, filter: 'all', trash: [],
     creating: null, rec: false, modal: null, tagInput: '',
     diff: null, share: null, bulk: null, sec: null, lastKey: '', lang: 'ko',
     health: null, healthBusy: false, healthAgain: false, hSort: 'cost', hDir: -1,
@@ -322,27 +322,182 @@
     ? btn('bulkOpen', t('에이전트에 전체 설치'), { icon: 'download' })
     : '';
 
+  let selected = new Set();
+  let anchor = null, drag = null, trashBusy = false, trashRequest = 0;
+  const inTrash = () => S.filter === 'trash';
+  const tiles = () => [...$app.querySelectorAll('[data-pick]')];
+  const toggle = (set, id) => set.has(id) ? set.delete(id) : set.add(id);
+
+  async function loadTrash() {
+    const request = ++trashRequest;
+    const items = await run(() => call('trash_list'));
+    if (!items || request !== trashRequest) return;
+    if (items.length === S.trash.length && items.every((item, i) => item.id === S.trash[i].id)) return;
+    S.trash = items;
+    if (S.page === 'library') render();
+  }
+
+  function tile(id, label, content) {
+    return `<div class="pick-tile" data-pick="${esc(id)}">${content}
+      <input class="pick-check" type="checkbox" aria-label="${esc(t('{name} 선택', { name: label }))}"/></div>`;
+  }
+
+  function trashCard(item) {
+    const date = new Date(item.at).toLocaleString(S.lang);
+    return tile(item.id, item.slug, `<div class="skill">
+      <div class="top"><span class="nm">${esc(item.slug)}</span></div>
+      <div class="muted">${t('삭제 시각 {date}', { date: esc(date) })}</div>
+      <div class="foot">${btn('restore', t('복원'), { arg: item.id })}
+        ${btn('purge', t('영구 삭제'), { cls: 'danger', arg: item.id })}</div></div>`);
+  }
+
+  function paintSelection() {
+    const bar = document.getElementById('pick-bar');
+    if (!bar) { selected.clear(); anchor = null; return; }
+    const cards = tiles();
+    const visible = new Set(cards.map(c => c.dataset.pick));
+    for (const id of selected) if (!visible.has(id)) selected.delete(id);
+    if (!visible.has(anchor)) anchor = null;
+    bar.parentElement.classList.toggle('picking', !!selected.size);
+    for (const card of cards) {
+      const on = selected.has(card.dataset.pick);
+      card.classList.toggle('picked', on);
+      card.querySelector('.pick-check').checked = on;
+    }
+    bar.hidden = !selected.size;
+    bar.innerHTML = selected.size ? `<strong>${t('{n}개 선택됨', { n: selected.size })}</strong>
+      ${btn('pickAll', t('전체 선택'))}${btn('pickNone', t('선택 해제'))}
+      ${inTrash() ? btn('restore', t('복원')) + btn('purge', t('영구 삭제'), { cls: 'danger solid' })
+        : btn('movePicked', t('지우기'), { cls: 'danger solid', icon: 'trash' })}` : '';
+  }
+
+  function pick(id, shift) {
+    const ids = tiles().map(c => c.dataset.pick);
+    if (shift && anchor && ids.includes(anchor)) {
+      const a = ids.indexOf(anchor), b = ids.indexOf(id);
+      for (const key of ids.slice(Math.min(a, b), Math.max(a, b) + 1)) selected.add(key);
+    } else {
+      toggle(selected, id);
+      anchor = id;
+    }
+    paintSelection();
+  }
+
+  // Only a primary mouse press on the grid itself starts a marquee.
+  // Native file drags never enter this pointer-capture path.
+  $app.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse' || e.button !== 0 || !e.target.matches('.pick-grid') || drag) return;
+    e.preventDefault();
+    const grid = e.target;
+    grid.setPointerCapture(e.pointerId);
+    const box = document.createElement('div');
+    box.className = 'pick-box';
+    box.hidden = true;
+    grid.append(box);
+    drag = { grid, box, pointer: e.pointerId, x: e.clientX, y: e.clientY, before: new Set(selected),
+      flip: e.ctrlKey || e.metaKey, add: e.shiftKey };
+  });
+
+  $app.addEventListener('pointermove', e => {
+    const d = drag;
+    if (!d || d.pointer !== e.pointerId) return;
+    const x = Math.min(d.x, e.clientX), y = Math.min(d.y, e.clientY);
+    const w = Math.abs(d.x - e.clientX), h = Math.abs(d.y - e.clientY);
+    if (d.box.hidden && w + h < 4) return;
+    d.box.hidden = false;
+    Object.assign(d.box.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+    const next = new Set(d.flip || d.add ? d.before : []);
+    for (const card of tiles()) {
+      const r = card.getBoundingClientRect();
+      if (r.left < x + w && r.right > x && r.top < y + h && r.bottom > y) {
+        if (d.flip) toggle(next, card.dataset.pick);
+        else next.add(card.dataset.pick);
+      }
+    }
+    if (next.size === selected.size && [...next].every(id => selected.has(id))) return;
+    selected = next;
+    paintSelection();
+  });
+
+  function endDrag(cancel) {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    d.box.remove();
+    if (d.grid.hasPointerCapture(d.pointer)) d.grid.releasePointerCapture(d.pointer);
+    if (cancel) selected = d.before;
+    else if (d.box.hidden && !d.flip && !d.add) selected.clear();
+    anchor = null;
+    paintSelection();
+  }
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    $app.addEventListener(type, e => {
+      if (drag && drag.pointer === e.pointerId) endDrag(type !== 'pointerup');
+    });
+  }
+  window.addEventListener('blur', () => endDrag(true));
+
+  async function applyTrash(action, ids, detail = false) {
+    if (trashBusy || !ids.length) return;
+    const move = action === 'move';
+    let uninstall = false;
+    if (action !== 'restore') {
+      const names = move ? ids : ids.map(id => S.trash.find(item => item.id === id)?.slug || id);
+      const msg = move
+        ? t('휴지통으로 이동되며 언제든 복원할 수 있습니다.') + '<br/>' +
+          t('설치본과 심링크는 기본적으로 유지됩니다. 원본을 복원할 때까지 심링크는 작동하지 않을 수 있습니다.')
+        : t('원본과 휴지통 기록을 영구 삭제합니다. 이 작업은 되돌릴 수 없습니다.');
+      const result = await ask({
+        title: move ? t('스킬 {n}개를 휴지통으로 이동할까요?', { n: ids.length }) : t('스킬 {n}개를 영구 삭제할까요?', { n: ids.length }),
+        msg: `<span class="trash-names">${names.map(esc).join(' · ')}</span>${msg}`,
+        ok: move ? t('휴지통으로 이동') : t('영구 삭제'), danger: true, trashConfirm: true,
+        check: move ? { label: t('활성 앱에서 이 도구가 설치한 미수정 설치본도 제거 (복원 시 재설치하지 않음)'), on: false } : null,
+      });
+      if (result !== 'ok') return;
+      uninstall = move && S.lastCheck;
+    }
+    trashBusy = true;
+    try {
+      const r = take(await run(() => call('trash_apply', { action, ids, uninstall })));
+      if (!r) return;
+      selected.clear();
+      anchor = null;
+      await loadTrash();
+      if (detail && !skillBy(ids[0])) {
+        S.draft = null; S.file = null;
+        await goto('library');
+      } else render();
+      if (r.errors.length) toast(r.errors.join('\n'), true);
+      else toast(move ? t('지웠어요 — 휴지통에서 되살릴 수 있어요') :
+        action === 'restore' ? t('라이브러리로 복원했어요') : t('영구 삭제했어요'));
+    } finally { trashBusy = false; }
+  }
+
   function pageLibrary() {
-    const list = filtered();
+    const list = inTrash() ? [] : filtered();
     const tags = [...new Set(S.snap.skills.flatMap(s => s.tags))].sort();
     const total = S.snap.skills.length;
-    const body = !total
+    const body = inTrash()
+      ? S.trash.length ? `<div class="grid-cards pick-grid">${S.trash.map(trashCard).join('')}</div>`
+        : `<div class="card"><div class="empty">${t('휴지통이 비어 있어요')}</div></div>`
+      : !total
       ? `<div class="card"><div class="empty"><b>${t('아직 스킬이 없어요')}</b>${t('새로 만들거나, 폴더·파일(ZIP·.md)·링크에서 가져오거나, 설치 위치에 있는 스킬을 가져와 보세요.')}<br/>${t('스킬 폴더나 ZIP, .md 파일을 이 창에 끌어다 놓아도 돼요.')}
           <div class="btns">${btn('createOpen', t('새 스킬'), { cls: 'primary', icon: 'plus' })}${importButtons()}</div></div></div>`
-      : list.length ? `<div class="grid-cards">${list.map(skillCard).join('')}</div>`
+      : list.length ? `<div class="grid-cards pick-grid">${list.map(s => tile(s.slug, s.slug, skillCard(s))).join('')}</div>`
         : `<div class="card"><div class="empty"><b>${t('찾는 스킬이 없어요')}</b>${t('검색어나 필터를 바꿔 보세요.')}</div></div>`;
     return `<div class="page">
       <div class="page-head"><div class="t"><h1>${t('라이브러리')}</h1><p>${t('스킬 원본을 모아 두는 곳이에요. 여기서 고치고, 필요한 곳에 설치해요.')}</p></div>
         <div class="actions">${importButtons()}${total ? btn('shareOpen', t('공유'), { icon: 'share' }) : ''}${btn('createOpen', t('새 스킬'), { cls: 'primary', icon: 'plus' })}</div></div>
       ${S.creating ? createCard() : ''}
-      ${total ? `<div class="toolbar">
-        <div class="search">${I.search}<input class="inp" id="q" data-model="q" value="${esc(S.q)}" placeholder="${t('이름·설명·태그 검색')}" autocomplete="off" spellcheck="false"/></div>
-        ${seg('filter', [['all', t('전체')], ['installed', t('설치됨')], ['none', t('설치 안 됨')], ['updates', t('할 일')], ['issues', t('문제')]], S.filter)}
-        <span class="gap"></span>${seg('sort', [['name', t('이름순')], ['updated', t('최근 수정')]], S.settings.sort)}
+      <div class="toolbar">
+        ${inTrash() ? '' : `<div class="search">${I.search}<input class="inp" id="q" data-model="q" value="${esc(S.q)}" placeholder="${t('이름·설명·태그 검색')}" autocomplete="off" spellcheck="false"/></div>`}
+        ${seg('filter', [['all', t('전체')], ['installed', t('설치됨')], ['none', t('설치 안 됨')], ['updates', t('할 일')], ['issues', t('문제')], ['trash', t('휴지통 ({n})', { n: S.trash.length })]], S.filter)}
+        <span class="gap"></span>${inTrash() ? btn('emptyTrash', t('휴지통 비우기'), { cls: 'danger', disabled: !S.trash.length }) : seg('sort', [['name', t('이름순')], ['updated', t('최근 수정')]], S.settings.sort)}
       </div>
-      ${tags.length ? `<div class="chips toolbar">${tags.map(x => `<button class="chip ${S.tag === x ? 'on' : ''}" data-act="tagFilter" data-arg="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}` : ''}
+      ${!inTrash() && tags.length ? `<div class="chips toolbar">${tags.map(x => `<button class="chip ${S.tag === x ? 'on' : ''}" data-act="tagFilter" data-arg="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
       ${body}
-      ${total ? `<div class="spacer"></div><div class="tip-line">${I.info}<span>${t('스킬 폴더·ZIP·.skill·.md 파일을 창에 끌어다 놓으면 바로 가져와요. 라이브러리 폴더: <span class="mono">{dir}</span>', { dir: esc(S.snap.libraryDir) })}</span></div>` : ''}
+      <div id="pick-bar" hidden></div>
+      ${!inTrash() && total ? `<div class="spacer"></div><div class="tip-line">${I.info}<span>${t('스킬 폴더·ZIP·.skill·.md 파일을 창에 끌어다 놓으면 바로 가져와요. 라이브러리 폴더: <span class="mono">{dir}</span>', { dir: esc(S.snap.libraryDir) })}</span></div>` : ''}
     </div>`;
   }
 
@@ -1052,7 +1207,11 @@
       S.lastSeg = opts.seg ? opts.seg.value : '';
       S.lastChips = opts.chips ? opts.chips.value.slice() : [];
       renderModal();
-      setTimeout(() => { const el = document.getElementById(opts.input ? 'modal-input' : 'modal-ok'); el && el.focus(); }, 0);
+      setTimeout(() => {
+        const el = opts.trashConfirm ? $modal.querySelector('[data-act="modalCancel"]')
+          : document.getElementById(opts.input ? 'modal-input' : 'modal-ok');
+        if (el) el.focus();
+      }, 0);
     });
   }
   function closeModal(result) {
@@ -1081,6 +1240,7 @@
 
   function render() {
     if (!S.settings || !S.snap) return;
+    if (drag) endDrag(false);
     const main = document.getElementById('main');
     const key = S.page + '/' + (S.slug || '') + '/' + S.tab;
     const scroll = main && key === S.lastKey ? main.scrollTop : 0;
@@ -1091,6 +1251,7 @@
       try { focus.sel = [a.selectionStart, a.selectionEnd]; focus.top = a.scrollTop; } catch (e) { /* 선택 없는 요소 */ }
     }
     $app.innerHTML = titlebar() + `<div class="body">${side()}<main class="main" id="main">${page()}</main></div>`;
+    paintSelection();
     S.lastKey = key;
     const m2 = document.getElementById('main');
     if (m2) m2.scrollTop = scroll;
@@ -1764,6 +1925,7 @@
 
     createOpen: async () => {
       if (S.page !== 'library') await goto('library');
+      if (inTrash()) segH.filter('all');
       S.creating = S.creating || { name: '', description: '' };
       render();
       setTimeout(() => { const e = document.getElementById('new-name'); e && e.focus(); }, 0);
@@ -1778,19 +1940,13 @@
       const r = await run(() => call('skill_duplicate', { slug: el.dataset.arg }));
       if (r) { take(r); toast(t('{name}(으)로 복제했어요', { name: r.slug })); openSkill(r.slug); }
     },
-    deleteSkill: async el => {
-      const slug = el.dataset.arg;
-      const s = skillBy(slug);
-      const inst = s ? enabledTargets().filter(tg => s.installs[tg.id] && s.installs[tg.id] !== 'notInstalled').length : 0;
-      const r = await ask({
-        title: t('{name}을(를) 지울까요?', { name: slug }), msg: t('라이브러리에서 휴지통으로 옮겨요.'), ok: t('지우기'), danger: true,
-        check: inst ? { label: t('설치된 곳({n}곳)에서도 지우기 — 따로 고친 설치본은 남겨요', { n: inst }), on: true } : null,
-      });
-      if (r !== 'ok') return;
-      const uninstall = !!(S.lastCheck);
-      const snap = await run(() => call('skill_delete', { slug, uninstall }));
-      if (snap) { S.snap = snap; S.draft = null; S.file = null; toast(t('지웠어요 — 휴지통에서 되살릴 수 있어요')); goto('library'); }
-    },
+    deleteSkill: el => applyTrash('move', [el.dataset.arg], true),
+    pickAll: () => { selected = new Set(tiles().map(c => c.dataset.pick)); paintSelection(); },
+    pickNone: () => { selected.clear(); anchor = null; paintSelection(); },
+    movePicked: () => applyTrash('move', [...selected]),
+    restore: el => applyTrash('restore', el.dataset.arg ? [el.dataset.arg] : [...selected]),
+    purge: el => applyTrash('purge', el.dataset.arg ? [el.dataset.arg] : [...selected]),
+    emptyTrash: () => applyTrash('purge', S.trash.map(item => item.id)),
     tab: async el => {
       const v = el.dataset.arg || el.dataset.v;
       S.tab = v;
@@ -1964,7 +2120,7 @@
       for (const d of cu.plan.divergent) cu.picks[d.slug] = pickFor(d, v);
       render();
     },
-    filter: v => { S.filter = v; render(); },
+    filter: v => { selected.clear(); anchor = null; S.filter = v; render(); if (inTrash()) loadTrash(); },
     sort: v => setSettings({ sort: v }),
     tab: v => A.tab({ dataset: { v } }),
     editMode: async v => {
@@ -1986,6 +2142,14 @@
 
   // ───────────────────────── 이벤트 연결 ─────────────────────────
   document.addEventListener('click', e => {
+    const card = e.target.closest('[data-pick]');
+    if (card) {
+      const act = e.target.closest('[data-act]')?.dataset.act;
+      if (!act || (act === 'open' && (selected.size || e.ctrlKey || e.metaKey || e.shiftKey))) {
+        pick(card.dataset.pick, e.shiftKey);
+        return;
+      }
+    }
     const s = e.target.closest('[data-seg]');
     if (s) { e.preventDefault(); const h = segH[s.dataset.seg]; h && h(s.dataset.v); return; }
     const el = e.target.closest('[data-act]');
@@ -2087,6 +2251,7 @@
     const inField = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '');
     if (S.modal) {
       if (e.key === 'Escape') { e.preventDefault(); closeModal('cancel'); }
+      if (S.modal?.trashConfirm) return;
       if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); A.modalOk(); }
       return;
     }
@@ -2104,6 +2269,10 @@
     }
     if (S.bulk) {
       if (e.key === 'Escape') { e.preventDefault(); closeBulk(); }
+      return;
+    }
+    if (e.key === 'Escape' && (drag || selected.size)) {
+      if (drag) endDrag(true); else A.pickNone();
       return;
     }
     if (mod && e.key.toLowerCase() === 's') {
@@ -2139,6 +2308,7 @@
 
   async function focusSearch() {
     if (S.page !== 'library') await goto('library');
+    if (inTrash()) segH.filter('all');
     const q = document.getElementById('q');
     if (q) { q.focus(); q.select(); }
   }
@@ -2160,11 +2330,13 @@
     render();
 
     loadHealth(true);
+    loadTrash();
 
     api.on('snapshot', snap => {
       S.snap = snap;
       render();
       refreshHealth();
+      if (!trashBusy) loadTrash();
       if (S.page === 'skill') reloadDetail();
     });
     api.on('settings', async s => {

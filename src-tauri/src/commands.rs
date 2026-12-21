@@ -10,7 +10,7 @@ use crate::security::{self, PendingView, ReportView};
 use crate::{apply, github, hotkeys, menu, windows};
 use serde::Serialize;
 use serde_json::Value;
-use skillslib_core::library::SkillDetail;
+use skillslib_core::library::{SkillDetail, TrashEntry};
 use skillslib_core::cleanup;
 use skillslib_core::health::{self, archive, transcripts, HealthReport};
 use skillslib_core::library::Library;
@@ -191,26 +191,50 @@ pub async fn skill_duplicate(app: AppHandle, st: State<'_, AppState>, slug: Stri
 /// 라이브러리에서 지워요. `uninstall`이면 이 앱이 설치했고 따로 고치지 않은 설치본도 같이 휴지통으로 옮겨요.
 #[tauri::command]
 pub async fn skill_delete(app: AppHandle, st: State<'_, AppState>, slug: String, uninstall: bool) -> Res<Snapshot> {
-    let errs = st.with_ops(|ctx, targets, _| {
-        let mut errs = Vec::new();
-        if uninstall {
-            for r in ops::removable_installs(ctx, &slug, targets) {
-                if let Err(e) = ops::uninstall(ctx, &slug, &r) {
-                    errs.push(e);
-                }
+    let result = st.with_ops(|ctx, targets, _| ops::trash_skill(ctx, &slug, targets, uninstall));
+    let snapshot = emit_snapshot(&app);
+    result.map(|_| snapshot)
+}
+
+#[tauri::command]
+pub async fn trash_list(st: State<'_, AppState>) -> Res<Vec<TrashEntry>> {
+    st.library().trash_list(&st.paths.trash)
+}
+
+#[derive(serde::Deserialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub enum TrashAction {
+    Move,
+    Restore,
+    Purge,
+}
+
+#[derive(Serialize)]
+pub struct TrashResult {
+    snapshot: Snapshot,
+    errors: Vec<String>,
+}
+
+/// Emptying uses the exact IDs shown at confirmation, excluding any later arrivals.
+#[tauri::command]
+pub async fn trash_apply(
+    app: AppHandle, st: State<'_, AppState>, action: TrashAction, ids: Vec<String>, uninstall: bool,
+) -> Res<TrashResult> {
+    let errors = st.with_ops(|ctx, targets, _| {
+        let mut errors = Vec::new();
+        for id in ids {
+            let result = match action {
+                TrashAction::Move => ops::trash_skill(ctx, &id, targets, uninstall),
+                TrashAction::Restore => ctx.lib.restore(ctx.trash, &id),
+                TrashAction::Purge => ctx.lib.purge(ctx.trash, &id),
+            };
+            if let Err(e) = result {
+                errors.push(format!("{id}: {e}"));
             }
         }
-        if let Err(e) = ctx.lib.delete(&slug, ctx.trash) {
-            errs.push(e);
-        }
-        ctx.man.remove(CLAUDE_APP, &slug);
-        errs
+        errors
     });
-    let snap = emit_snapshot(&app);
-    if let Some(e) = errs.first() {
-        return Err(e.clone());
-    }
-    Ok(snap)
+    Ok(TrashResult { snapshot: emit_snapshot(&app), errors })
 }
 
 /// 스킬 건강 리포트를 만들어요: 컨텍스트 고정비(추정) + 로컬 에이전트 로그에서 읽은 발동 횟수.

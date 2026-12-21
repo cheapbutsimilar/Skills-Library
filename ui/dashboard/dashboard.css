@@ -517,3 +517,27 @@ body.mac .win-ctl { display: none; }
 .sec-foot .tag { gap: 6px; }
 .sec-foot .tag .num { color: var(--text-3); }
 .sec-foot .tag.attn .num { color: inherit; }
+
+/* Library and trash selection */
+.pick-grid { padding: 10px 10px 56px; margin: -10px; user-select: none; }
+.pick-tile { position: relative; min-width: 0; display: grid; }
+.pick-tile .skill { width: 100%; }
+.pick-tile .top { padding-right: 26px; }
+.pick-check {
+  position: absolute; right: 12px; top: 12px; width: 19px; height: 19px;
+  margin: 0; accent-color: #7c6bff; cursor: pointer; opacity: 0;
+}
+.pick-tile:hover .pick-check, .pick-tile:focus-within .pick-check, .picking .pick-check { opacity: 1; }
+.pick-tile.picked .skill { border-color: #7c6bff; box-shadow: 0 0 0 3px rgba(124,107,255,.24); }
+.pick-box {
+  position: fixed; pointer-events: none; z-index: 10;
+  border: 1px solid #7c6bff; background: rgba(124,107,255,.15);
+}
+#pick-bar:not([hidden]) {
+  position: sticky; bottom: 16px; z-index: 12; display: flex; flex-wrap: wrap;
+  align-items: center; justify-content: center; gap: 8px; width: fit-content;
+  margin: 0 auto; border: 1px solid var(--line-strong); border-radius: var(--r-card);
+  padding: 10px 14px; background: var(--bg-raised); box-shadow: var(--shadow);
+}
+#pick-bar strong { margin-right: 8px; }
+.trash-names { display: block; overflow: auto; max-height: 22vh; overflow-wrap: anywhere; margin-bottom: 12px; color: var(--text); }

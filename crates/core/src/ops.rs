@@ -210,6 +210,21 @@ pub fn follow_rename(ctx: &mut Ctx, old: &str, new: &str, targets: &[Resolved], 
     errors
 }
 
+/// Resolve managed installs before moving the original, but only uninstall after success.
+pub fn trash_skill(ctx: &mut Ctx, slug: &str, targets: &[Resolved], uninstall_copies: bool) -> Result<(), String> {
+    Library::check_slug(slug)?;
+    let installs = if uninstall_copies { removable_installs(ctx, slug, targets) } else { vec![] };
+    ctx.lib.delete(slug, ctx.trash)?;
+    ctx.man.remove(crate::targets::CLAUDE_APP, slug);
+    let mut errors = Vec::new();
+    for target in installs {
+        if let Err(e) = uninstall(ctx, slug, &target) {
+            errors.push(e);
+        }
+    }
+    if errors.is_empty() { Ok(()) } else { Err(errors.join("\n")) }
+}
+
 /// 라이브러리에서 지울 때 같이 지울 설치본(이 앱이 설치했고 따로 고치지 않은 것)을 찾아요.
 pub fn removable_installs(ctx: &Ctx, slug: &str, targets: &[Resolved]) -> Vec<Resolved> {
     targets
@@ -476,6 +491,28 @@ mod tests {
         store.put("beta", scan_dir(&w.lib.path("beta"), None).unwrap());
         assert!(store.annotate(&mut snap).is_empty());
         assert_eq!(snap.skills.iter().find(|v| v.skill.slug == "beta").unwrap().security.as_ref().unwrap().verdict, Verdict::Safe);
+    }
+
+    #[test]
+    fn trash_only_removes_unmodified_installs_on_request() {
+        let mut w = world();
+        let targets = w.targets.clone();
+        let target = &targets[0];
+        let copy = target.dir.join("alpha");
+        install(&mut w.ctx(), "alpha", target).unwrap();
+        trash_skill(&mut w.ctx(), "alpha", &targets, false).unwrap();
+        assert!(copy.is_dir());
+        let trash = w.t.path().join("trash");
+        let id = w.lib.trash_list(&trash).unwrap()[0].id.clone();
+        w.lib.restore(&trash, &id).unwrap();
+        trash_skill(&mut w.ctx(), "alpha", &targets, true).unwrap();
+        assert!(!copy.exists());
+        let id = w.lib.trash_list(&trash).unwrap()[0].id.clone();
+        w.lib.restore(&trash, &id).unwrap();
+        install(&mut w.ctx(), "alpha", target).unwrap();
+        std::fs::write(copy.join("notes.md"), "edited").unwrap();
+        trash_skill(&mut w.ctx(), "alpha", &targets, true).unwrap();
+        assert!(copy.join("notes.md").exists());
     }
 
     #[test]

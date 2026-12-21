@@ -105,6 +105,8 @@ pub fn run() {
             commands::skill_create,
             commands::skill_duplicate,
             commands::skill_delete,
+            commands::trash_list,
+            commands::trash_apply,
             commands::skill_meta,
             commands::health_report,
             commands::skill_archive,
