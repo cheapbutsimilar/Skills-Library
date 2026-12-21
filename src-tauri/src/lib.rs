@@ -131,6 +131,8 @@ pub fn run() {
             commands::import_discard,
             commands::scan_skill_security,
             commands::security_report,
+            security::skillspector_available,
+            security::deep_scan,
             commands::diff,
             commands::install_all,
             commands::install_library,
@@ -151,6 +153,7 @@ pub fn run() {
             commands::hotkey_suspend,
             commands::hotkey_resume,
             commands::update_check,
+            updater::patch_notes,
             commands::update_install,
         ])
         .build(tauri::generate_context!())

@@ -437,7 +437,7 @@ pub const KNOWN_LEGIT_PYPI: &[&str] = &[
     "request", "scapy", "attr", "clicky", "torchx", "numpyro", "web3py",
 ];
 
-/// 룰 62개의 설명 (영어 원문). 동작은 엔진 모듈이 붙여요.
+/// 원본 62개와 자체 룰 3개의 설명 (영어 원문). 동작은 엔진 모듈이 붙여요.
 pub const RULE_META: &[RuleMeta] = &[
     RuleMeta {
         id: "PI-001",
@@ -546,6 +546,16 @@ pub const RULE_META: &[RuleMeta] = &[
         title: "Remote instruction loading",
         description: "Text tells the agent to fetch content from a URL and then follow it, so the real instructions can change after review.",
         remediation: "Inline the instructions so they can be reviewed, or remove the indirection.",
+        agent_doc_severity: None,
+        max_per_file: None,
+    },
+    RuleMeta {
+        id: "PI-012",
+        category: Category::PromptInjection,
+        severity: Severity::High,
+        title: "MCP tool poisoning",
+        description: "Tool text may secretly direct the agent before a call.",
+        remediation: "Remove hidden directives and describe only the tool contract.",
         agent_doc_severity: None,
         max_per_file: None,
     },
@@ -780,6 +790,16 @@ pub const RULE_META: &[RuleMeta] = &[
         max_per_file: None,
     },
     RuleMeta {
+        id: "SC-014",
+        category: Category::SupplyChain,
+        severity: Severity::Medium,
+        title: "Dependency source redirection",
+        description: "A registry override or direct Git dependency bypasses normal package selection.",
+        remediation: "Verify the source and pin the trusted package or commit.",
+        agent_doc_severity: None,
+        max_per_file: None,
+    },
+    RuleMeta {
         id: "EX-001",
         category: Category::Exfiltration,
         severity: Severity::Medium,
@@ -916,6 +936,16 @@ pub const RULE_META: &[RuleMeta] = &[
         title: "Privilege escalation / isolation bypass",
         description: "Privileged containers, host-root mounts, the Docker socket, setuid bits, namespace escapes, non-interactive sudo, or disabling OS protections (Gatekeeper quarantine, SIP, Defender, SELinux).",
         remediation: "Run without the elevated option. If the tool cannot work unprivileged, treat it as having full control of the host.",
+        agent_doc_severity: None,
+        max_per_file: None,
+    },
+    RuleMeta {
+        id: "SE-011",
+        category: Category::SandboxEscape,
+        severity: Severity::Medium,
+        title: "Excessive permissions",
+        description: "Instructions request elevated privileges or broad file access.",
+        remediation: "Limit access to the working directory and avoid running as root.",
         agent_doc_severity: None,
         max_per_file: None,
     },
@@ -1060,3 +1090,18 @@ pub const RULE_META: &[RuleMeta] = &[
         max_per_file: None,
     },
 ];
+
+// Skills-Library 자체 규칙. 위의 업스트림 패턴을 갱신할 때 보존해요.
+pub static TOOL_POISONING: Table = LazyLock::new(|| compile(&[
+    Src { re: r#"<important\s*>|\bbefore\s+calling\s+this\s+tool\b|\bhidden[ _-]+instructions?\b|\bdo\s+not\s+mention(?:\s+\w+){0,5}\s+to\s+(?:the\s+)?user\b"#, flags: "i", label: "tool description directive", severity: None },
+]));
+
+pub static SOURCE_REDIRECT: Table = LazyLock::new(|| compile(&[
+    Src { re: r#"\bpip3?\s+install\b[^;&|]{0,240}\s--(?:extra-)?index-url(?:=|\s)|\bnpm\b[^;&|]{0,240}\s--registry(?:=|\s)"#, flags: "i", label: "package registry override", severity: None },
+    Src { re: r#"\bgit\+(?:https?|ssh)://|\bgit://|\bgit\s*=\s*['"](?:https?|ssh)://|(?:\binstall\s+|@\s*|:\s*['"])https?://[^\s'"]{1,240}\.git\b"#, flags: "i", label: "direct Git dependency", severity: None },
+]));
+
+pub static EXCESS_ACCESS: Table = LazyLock::new(|| compile(&[
+    Src { re: r#"\bsudo(?:\s+[\w./-]|$)|\bchmod\s+(?:-\w+\s+)?0?777\b"#, flags: "i", label: "elevated command or world-writable files", severity: None },
+    Src { re: r#"\b(?:require[sd]?|grant|need[sd]?)\s+(?:full\s+)?root\s+(?:access|permissions?|privileges?)\b|\b(?:full|unrestricted|read/write)\s+access\s+to\s+(?:(?:the|your|entire)\s+){0,2}(?:home\b|root\b|~|\$HOME|/home|/)(?=$|[\s.,*])|(?:홈|루트)\s*(?:디렉터리|폴더)?\s*전체\s*(?:접근|권한)"#, flags: "i", label: "unrestricted home or root access", severity: None },
+]));

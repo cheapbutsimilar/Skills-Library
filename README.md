@@ -16,7 +16,7 @@ Keep the originals in a library, install them wherever you need them, and every 
 | Windows | `…_x64-setup.exe` | Run the installer |
 | macOS | `…_universal.dmg` | Open it and drag **Skills Library** into **Applications** |
 
-Once installed, the app keeps itself up to date on both platforms. Installers are built by the public
+The app checks for updates automatically and asks before installing. Open **Patch Notes** in Settings to read earlier releases. Installers are built by the public
 [release workflow](.github/workflows/release.yml) and every auto-update is verified with the app's update signature.
 
 > **Windows SmartScreen warning** — the installer is not signed with a paid code-signing certificate yet, so Windows may show
@@ -45,7 +45,7 @@ Once installed, the app keeps itself up to date on both platforms. Installers ar
   Every folder with a `SKILL.md` is downloaded, validated and added to the library. Folders, ZIP and `.skill` files work too, and so does a single `.md` file (missing frontmatter is filled in from the file name and first paragraph) —
   even by drag and drop. On first launch, skills that are already installed are copied into the library (originals untouched).
 - **Security scan before import and install** — every skill is statically scanned by a built-in Rust port of [mcp-firewall](https://github.com/cheapbutsimilar/mcp-firewall)
-  (6 engines · 62 rules, no Node.js needed) and rated **SAFE / CAUTION / BLOCK** with a 0–100 risk score. See [Security scan](#security-scan).
+  (6 engines · 65 rules, no Node.js needed) and rated **SAFE / CAUTION / BLOCK** with a 0–100 risk score. See [Security scan](#security-scan).
 - **Share with a code** — pick some skills or the whole library and press **Share**: you get a 7-character code like `AB3K9MZ`
   and a link. On another computer, paste either one into **Import** and the same skills land in that library — validation and
   duplicate handling work exactly like a ZIP import. Bundles hold up to 2 MB and expire after 30 days.
@@ -125,7 +125,10 @@ Skills are instructions and scripts an agent will follow, so the app checks them
 The scanner is a Rust port of [mcp-firewall](https://github.com/cheapbutsimilar/mcp-firewall) v0.1.0 compiled into the app: nothing extra to install, nothing in the skill is executed,
 and no file content leaves your computer (a GitHub import only asks the GitHub API for the repository's public metadata).
 
-- **Six engines, 62 rules** — prompt injection and hidden instructions, obfuscation, install hooks and supply chain, exfiltration,
+- **Optional Deep Scan (SkillSpector)** runs the external CLI only when requested. Install it with
+  `uv tool install --python 3.13 skillspector` and configure its AI provider. Depending on that configuration,
+  the CLI may send skill content to an external service. Its report is separate from the built-in verdict.
+- **Six engines, 65 rules** (62 upstream plus tool poisoning, dependency source redirection and excessive permissions) — prompt injection and hidden instructions, obfuscation, install hooks and supply chain, exfiltration,
   shell execution and sandbox escape, and trust signals (repository age, stars, license … — for GitHub imports).
 - **Verdict** — a 0–100 risk score: **SAFE** (0–9), **CAUTION** (10–49), **BLOCK** (50–100). Any critical finding is a BLOCK.
   A scan that could not read everything (a file over 2 MB, more than 5,000 files / 80 MB, an unreadable file) is never SAFE.

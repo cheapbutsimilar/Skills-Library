@@ -16,7 +16,7 @@
 | Windows | `…_x64-setup.exe` | 运行安装程序 |
 | macOS | `…_universal.dmg` | 打开后将 **Skills Library** 拖到 **应用程序** 文件夹 |
 
-安装后，两个平台上的应用都会自动更新。安装程序由本仓库公开的 [发布工作流](.github/workflows/release.yml) 构建，
+安装后，应用会自动检查更新，并在安装前询问您。安装程序由本仓库公开的 [发布工作流](.github/workflows/release.yml) 构建，
 所有自动更新都会用应用的更新签名进行校验。
 
 > **关于 Windows SmartScreen 警告** — 安装程序暂未使用付费代码签名证书，首次运行时 Windows 可能提示
@@ -43,7 +43,7 @@
   并在同一界面选择导入或覆盖。
 - **从 GitHub 导入** — 粘贴仓库或子文件夹地址（`https://github.com/owner/repo` 或 `…/tree/branch/path`），
   应用会下载其中包含 `SKILL.md` 的文件夹、进行校验并直接加入资料库。也支持文件夹、ZIP、`.skill` 文件和拖放。
-- **导入与安装前的安全扫描** — 所有技能都会由应用内置的 [mcp-firewall](https://github.com/cheapbutsimilar/mcp-firewall) Rust 移植版（6 个引擎 · 62 条规则，无需 Node.js）
+- **导入与安装前的安全扫描** — 所有技能都会由应用内置的 [mcp-firewall](https://github.com/cheapbutsimilar/mcp-firewall) Rust 移植版（6 个引擎 · 65 条规则，无需 Node.js）
   进行静态扫描，并以 **SAFE / CAUTION / BLOCK** 和 0–100 风险分给出判定。详见[安全扫描](#安全扫描)。
 - **用代码共享** — 选择部分技能或整个资料库并点击 **共享**，会得到一个像 `AB3K9MZ` 的 7 位代码和一个链接。
   在另一台电脑上把它粘贴到 **导入** 中，同样的技能就会加入那个资料库；校验与重复处理与 ZIP 导入相同。
@@ -113,7 +113,7 @@
 扫描器是把 [mcp-firewall](https://github.com/cheapbutsimilar/mcp-firewall) v0.1.0 移植为 Rust 并编译进应用的版本：无需额外安装，不会执行技能中的任何内容，
 文件内容也不会离开你的电脑（仅在从 GitHub 导入时向 GitHub API 查询仓库的公开信息）。
 
-- **6 个引擎，62 条规则** — 提示注入与隐藏指令、混淆、安装钩子与供应链、数据外泄、Shell 执行与沙箱逃逸，
+- **6 个引擎，65 条规则** — 提示注入与隐藏指令、混淆、安装钩子与供应链、数据外泄、Shell 执行与沙箱逃逸，
   以及信任信号（仓库年龄、Star、许可证等 — 从 GitHub 导入时）。
 - **判定** — 风险分 0–100：**SAFE**（0–9）、**CAUTION**（10–49）、**BLOCK**（50–100）。只要出现一条严重（critical）发现就是 BLOCK。
   未能读完全部内容的扫描（超过 2 MB 的文件、超过 5,000 个文件 / 80 MB、无法读取的文件）不会判定为 SAFE。
