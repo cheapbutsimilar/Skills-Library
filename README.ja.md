@@ -18,6 +18,16 @@ Claude・Claude Code・Codex・Gemini CLI・Grok Build・Antigravity・Cursor・
 </div>
 
 
+## 概要
+
+<p align="center"><img src="docs/assets/hero-overview.gif" width="860" alt="全体デモ：ライブラリで検索してスキルを選んで開き、プロンプトインジェクションを隠した GitHub からの取り込みが BLOCK 100 で止まり、7 か所にすべてインストールを押すとすべてのエージェントが最新になります" /></p>
+
+中心となる流れを落ち着いて一巡りするデモです — すべての画面は実際のダッシュボードです。
+
+1. **ライブラリ** — 検索して、ドラッグで選んで、スキルを開く → [検索・編集・ファイル](#検索編集ファイル)
+2. **セキュリティゲート** — プロンプトインジェクションと認証情報の流出を隠した GitHub からの取り込みが、根拠レポートとともに **BLOCK 100** で止まる → [セキュリティゲートキーパー](#セキュリティゲートキーパー)
+3. **ワンクリック同期** — **7 か所にすべてインストール**で Claude Code・Codex・Gemini CLI・Grok Build・Antigravity・Cursor・Windsurf に一括で入る → [ワンクリック同期 & スキル健康](#ワンクリック同期--スキル健康)
+
 ## セキュリティゲートキーパー
 
 **内蔵セキュリティゲートキーパー（Built-in Security Gatekeeper）— [`mcp-firewall`](https://github.com/cheapbutsimilar/mcp-firewall) ネイティブ Rust エンジン。**
@@ -25,18 +35,34 @@ Claude・Claude Code・Codex・Gemini CLI・Grok Build・Antigravity・Cursor・
 スキャナーは `mcp-firewall` v0.1.0 を Rust に移植してアプリの中（`crates/core/src/security`）に組み込んだものです。Node.js も追加のランタイムも不要、追加インストールもありません。
 スキル内のものを一切実行しない**ゼロ実行（zero-execution）・オフライン**の事前チェックで、**6 エンジン・65 ルール**（mcp-firewall から移植した 62 ルール + Skills-Library 独自の 3 ルール）がスキルをエージェントに届く前に検査します。
 
-![内蔵セキュリティゲートキーパー — SAFE 0 で通った取り込みはそのまま入り、プロンプトインジェクションと認証情報の流出を隠したスキルは BLOCK 100 で止まり、根拠レポートを表示します](docs/assets/hero-security-gate.gif)
+<p align="center"><img src="docs/assets/hero-security-gate.gif" width="860" alt="内蔵セキュリティゲートキーパー — SAFE 0 で通った取り込みはそのまま入り、プロンプトインジェクションと認証情報の流出を隠したスキルは BLOCK 100 で止まり、根拠レポートを表示します" /></p>
 
 スキルはエージェントがそのまま従う指示とスクリプトなので、エージェントに届く前にアプリが検査します。
 スキル内のものは一切実行せず、ファイルの内容が PC の外に出ることもありません（GitHub から取り込むときだけ、GitHub API にリポジトリの公開情報を問い合わせます）。
 
-| すべてのスキルカードに付く判定バッジ | セキュリティスキャンレポート — SAFE 0 / 100 |
-|---|---|
-| ![SAFE 0・CAUTION 35・BLOCK 100 のバッジが付いたライブラリカード](docs/screenshots/security-badges.png) | ![エンジンチップとルール数が表示された SAFE 0 のスキャンレポート](docs/screenshots/security-report-safe.png) |
-| **CAUTION — ファイル・行・ルール ID・対処付きの検出** | **CAUTION 取り込みゲート — 確認してから取り込む** |
-| ![パイプ実行と不審な送信先が検出された CAUTION 35 レポート](docs/screenshots/security-report-caution.png) | ![CAUTION スキルの確認を求める取り込みダイアログ](docs/screenshots/security-import-caution.png) |
-| **BLOCK 取り込みゲート — 根拠とともに止める** | **ブロックされたインストールゲート — チェックボックスで再確認** |
-| ![指示の上書きと認証情報アクセスの検出が出た BLOCK 100 取り込みゲート](docs/screenshots/security-import-block.png) | ![根拠と確認チェックボックスのあるインストールゲート](docs/screenshots/security-install-block.png) |
+**すべてのスキルカードに付く判定バッジ**
+
+<p align="center"><img src="docs/screenshots/security-badges.png" width="860" alt="SAFE 0・CAUTION 35・BLOCK 100 のバッジが付いたライブラリカード" /></p>
+
+**セキュリティスキャンレポート — SAFE 0 / 100**
+
+<p align="center"><img src="docs/screenshots/security-report-safe.png" width="860" alt="エンジンチップとルール数が表示された SAFE 0 のスキャンレポート" /></p>
+
+**CAUTION — ファイル・行・ルール ID・対処付きの検出**
+
+<p align="center"><img src="docs/screenshots/security-report-caution.png" width="860" alt="パイプ実行と不審な送信先が検出された CAUTION 35 レポート" /></p>
+
+**CAUTION 取り込みゲート — 確認してから取り込む**
+
+<p align="center"><img src="docs/screenshots/security-import-caution.png" width="860" alt="CAUTION スキルの確認を求める取り込みダイアログ" /></p>
+
+**BLOCK 取り込みゲート — 根拠とともに止める**
+
+<p align="center"><img src="docs/screenshots/security-import-block.png" width="860" alt="指示の上書きと認証情報アクセスの検出が出た BLOCK 100 取り込みゲート" /></p>
+
+**ブロックされたインストールゲート — チェックボックスで再確認**
+
+<p align="center"><img src="docs/screenshots/security-install-block.png" width="860" alt="根拠と確認チェックボックスのあるインストールゲート" /></p>
 
 ### 任意の第 2 段階 — NVIDIA SkillSpector によるディープスキャン
 
@@ -48,9 +74,9 @@ uv tool install --python 3.13 skillspector
 
 CLI 側で AI プロバイダーと API キーを設定してください。その設定によっては、SkillSpector がスキルの内容を外部の AI サービスへ送信することがあります。結果（リスクスコア 0〜100、深刻度、検出リスト）は内蔵レポートの上に**別の結果**として表示され、内蔵の判定（SAFE / CAUTION / BLOCK）やバッジのスコアは変えません。30 秒を超えるとスキャンを中断します。
 
-| 内蔵の判定とは別に表示されるディープスキャン（SkillSpector）の結果 |
-|---|
-| ![内蔵 mcp-firewall の CAUTION 35 レポートの上に、SkillSpector のディープスキャン結果（リスクスコア 77/100、高、検出 1 件）が別に表示されたセキュリティスキャン画面](docs/screenshots/skillspector-deep-scan.png) |
+**内蔵の判定とは別に表示されるディープスキャン（SkillSpector）の結果**
+
+<p align="center"><img src="docs/screenshots/skillspector-deep-scan.png" width="860" alt="内蔵 mcp-firewall の CAUTION 35 レポートの上に、SkillSpector のディープスキャン結果（リスクスコア 77/100、高、検出 1 件）が別に表示されたセキュリティスキャン画面" /></p>
 
 ### 6 つの検出エンジン、65 ルール
 
@@ -112,9 +138,9 @@ CLI 側で AI プロバイダーと API キーを設定してください。そ�
 
 新しいバージョンがあると、インストール前にリリースノートを表示します。**Update now** を押すとインストールして再起動し、**Later** を押すとインストールせずに閉じます。過去のリリースの変更点は **General › Patch Notes** から新しい順に読めます（GitHub のリリースから取得します）。
 
-| General › Patch Notes — 過去のリリースの変更点 |
-|---|
-| ![v0.1.42 のリリースノートが開き、v0.1.41 が下に折りたたまれて表示された Patch Notes ダイアログ](docs/screenshots/patch-notes.png) |
+**General › Patch Notes — 過去のリリースの変更点**
+
+<p align="center"><img src="docs/screenshots/patch-notes.png" width="860" alt="v0.1.42 のリリースノートが開き、v0.1.41 が下に折りたたまれて表示された Patch Notes ダイアログ" /></p>
 
 > **Windows SmartScreen の警告について** — インストーラーにはまだ有償のコード署名証明書がないため、初回実行時に
 > 「Windows によって PC が保護されました」と表示されることがあります。**詳細情報 → 実行** をクリックしてください。
@@ -160,25 +186,73 @@ CLI 側で AI プロバイダーと API キーを設定してください。そ�
 - **どこからでも検索** — <kbd>Ctrl+Alt+K</kbd>（macOS では <kbd>⌥⌘K</kbd>）でウィンドウを開いてすぐ検索。トレイに常駐し、新しいスキルを通知します。
 - **英語・韓国語 UI** — OS の言語に従い、**General › Language** で切り替えられます。
 
-![デモ：GitHub の URL からスキルを取り込み、全エージェントに一括インストールし、変更されたコピーを比較して上書きし、7文字コードで共有する](docs/screenshots/demo.gif)
+**デモ — GitHub の URL からスキルを取り込み、全エージェントに一括インストールし、変更されたコピーを比較して上書きし、7文字コードで共有する**
 
-| ライブラリ | 差分比較 |
-|---|---|
-| ![ライブラリ](docs/screenshots/library.png) | ![差分](docs/screenshots/diff.png) |
-| **全エージェントにインストール** | **リンク・コードから取り込み** |
-| ![インストール](docs/screenshots/skill-install.png) | ![取り込み](docs/screenshots/github-import.png) |
-| **7文字コードで共有** | **スキルの編集** |
-| ![共有](docs/screenshots/share.png) | ![編集](docs/screenshots/skill-edit.png) |
-| **テーマ** | **インストール先** |
-| ![テーマ](docs/screenshots/look.png) | ![インストール先](docs/screenshots/targets.png) |
+<p align="center"><img src="docs/screenshots/demo.gif" width="860" alt="デモ：GitHub の URL からスキルを取り込み、全エージェントに一括インストールし、変更されたコピーを比較して上書きし、7文字コードで共有する" /></p>
+
+### 画面
+
+**ライブラリ — 検索・タグ・お気に入りと、すべてのスキルの判定バッジ**
+
+<p align="center"><img src="docs/screenshots/library.png" width="860" alt="ライブラリ" /></p>
+
+**概要 — ライブラリとインストール先の状態、やることリスト**
+
+<p align="center"><img src="docs/screenshots/overview.png" width="860" alt="概要" /></p>
+
+**全エージェントにインストール — スキル 1 つ**
+
+<p align="center"><img src="docs/screenshots/skill-install.png" width="860" alt="インストール" /></p>
+
+**リンク・コードから取り込み**
+
+<p align="center"><img src="docs/screenshots/github-import.png" width="860" alt="取り込み" /></p>
+
+**7文字コードで共有**
+
+<p align="center"><img src="docs/screenshots/share.png" width="860" alt="共有" /></p>
+
+**インストール先**
+
+<p align="center"><img src="docs/screenshots/targets.png" width="860" alt="インストール先" /></p>
+
+**テーマ**
+
+<p align="center"><img src="docs/screenshots/look.png" width="860" alt="テーマ" /></p>
+
+## 検索・編集・ファイル
+
+<p align="center"><img src="docs/assets/library-search-edit.gif" width="860" alt="ライブラリで検索して api-docs を開き、短い説明をフォームで書き直すと検査カードが問題なしに変わり、保存してからファイルタブで同梱スクリプトを開きます" /></p>
+
+- **検索とフィルター** — 検索ボックスは入力に合わせて名前・説明・タグを探します。フィルタータブで *すべて*、*インストール済み*、*未インストール*、*やること*、*問題*、*ゴミ箱 (n)* を切り替え、タグチップでタグごとに絞れます。名前順・最近の変更順で並べ替え、お気に入りは常に上に表示されます。
+- **フォームまたは原文で編集** — フォームで `name`、`description`、Markdown 本文を編集するか、**原文** に切り替えて frontmatter を含む `SKILL.md` 全体を編集します。
+- **リアルタイム検査** — 入力中に **チェック** カードがルールを再確認します。名前は小文字・数字・ハイフン（64 文字まで）、description は何をして いつ使うかを書き（20 文字未満・1024 文字超は警告）、XML タグは使えず、本文は空にできません。保存はワンクリックで、自動同期がオンなら直接編集されていないインストール先のコピーにも反映されます。
+- **ファイル** — スキルはフォルダーです。**ファイル** タブに `SKILL.md` と同梱のスクリプト・参考資料・テンプレートが並び、テキストファイルはエディターで開いたり、**新しいファイル** で追加したり、ゴミ箱へ送ったりできます。
+
+**スキルの編集 — フォーム、リアルタイム検査、保存**
+
+<p align="center"><img src="docs/screenshots/skill-edit.png" width="860" alt="編集" /></p>
+
+**同梱ファイル — SKILL.md、スクリプト、参考資料**
+
+<p align="center"><img src="docs/screenshots/skill-files.png" width="860" alt="ファイル" /></p>
+
+## 差分比較と更新
+
+<p align="center"><img src="docs/assets/compare-diff.gif" width="860" alt="概要にインストール先で変更されたスキルが表示され、比較を開くとライブラリの原本とインストール先の行単位の差分が表示されます。上書きでコピーを揃え、更新で別のエージェントのコピーも最新にします" /></p>
+
+- **エージェントごとの状態を 1 画面に** — **概要** のやることリストに「インストール先で変更」「更新あり」、エージェントにだけあるスキル（「ライブラリにない」）が、それぞれ解決する操作と一緒に並びます。
+- **選ぶ前に比較** — **比較** を押すと、ライブラリの原本（赤い `−`）とインストール先（緑の `+`）をファイルごと・行ごとに表示します。片側にしかないファイルも表示されます。
+- **どちらを残すか** — 同じ画面の **インストール先 → ライブラリへ取り込む** で編集されたコピーをライブラリへ取り込み、**ライブラリ → インストール先へ上書き** でコピーを原本に置き換えます。どちらを選んでも押し出される内容はゴミ箱にバックアップされます。
+- **更新あり** — ライブラリがインストール先より新しいときは **更新**（または概要の **更新 n 件をすべて適用**）が新しい版を配り、自動同期がオンなら自動で反映されます。
+
+**差分比較 — ライブラリの原本とインストール先**
+
+<p align="center"><img src="docs/screenshots/diff.png" width="860" alt="差分比較" /></p>
 
 ## 複数選択・ドラッグボックス・ゴミ箱
 
-![スキルカード 4 枚の上に紫の選択ボックスをドラッグし、「スキル 4 個をゴミ箱へ移動しますか？」の確認ダイアログを経てゴミ箱へ移し、ゴミ箱 (4) タブで 1 つを復元します](docs/assets/library-multi-trash.gif)
-
-| ドラッグボックスやチェックでカードを選択 | ゴミ箱 (n) — 復元／完全に削除 |
-|---|---|
-| ![4 枚のスキルカードを選択し、選択バーが表示された状態](docs/screenshots/select-bar.png) | ![復元と完全に削除があるゴミ箱タブのスキル一覧](docs/screenshots/trash.png) |
+<p align="center"><img src="docs/assets/library-multi-trash.gif" width="860" alt="スキルカード 4 枚の上に紫の選択ボックスをドラッグし、「スキル 4 個をゴミ箱へ移動しますか？」の確認ダイアログを経てゴミ箱へ移し、ゴミ箱 (4) タブで 1 つを復元します" /></p>
 
 - **ボックスで選ぶ、チェックで選ぶ** — ライブラリグリッドの空きスペースをドラッグすると、ボックスに触れたカードをすべて選択します（Shift で追加、Ctrl/⌘ で切り替え）。
   カードのチェックボックスでも選べ、Shift を押しながらクリックすると範囲選択になります。選択中はカードを普通にクリックしても開かず、選択が切り替わります。
@@ -189,18 +263,30 @@ CLI 側で AI プロバイダーと API キーを設定してください。そ�
   同じ名前のスキルがすでにある場合は上書きせず、名前を変えてから復元するよう知らせます。
 - **ラインエフェクト** — 選択したカードには紫の枠と柔らかいリング（`#7C6BFF`）が付き、選択中はチェックボックスが常に見えるので、何が移動するかを一目で確認できます。
 
+**ドラッグボックスやチェックでカードを選択**
+
+<p align="center"><img src="docs/screenshots/select-bar.png" width="860" alt="4 枚のスキルカードを選択し、選択バーが表示された状態" /></p>
+
+**ゴミ箱 (n) — 復元／完全に削除**
+
+<p align="center"><img src="docs/screenshots/trash.png" width="860" alt="復元と完全に削除があるゴミ箱タブのスキル一覧" /></p>
+
 ## ワンクリック同期 & スキル健康
 
-![スキルを 1 つ開いて「7 か所にすべてインストール」を押すと、Claude Code、Codex、Gemini CLI、Grok Build、Antigravity、Cursor、Windsurf がすべて「最新」になり、続けてスキル健康レポートを確認します](docs/assets/one-click-sync.gif)
-
-| 7 か所にすべてインストール — ワンクリック | スキル健康レポート |
-|---|---|
-| ![「7 か所にすべてインストール」後にすべてのインストール先が最新になったスキル画面](docs/screenshots/skill-install-all.png) | ![コンテキスト固定コスト・発動回数・死んだスキル・description の圧縮提案を表示したスキル健康レポート](docs/screenshots/health.png) |
+<p align="center"><img src="docs/assets/one-click-sync.gif" width="860" alt="スキルを 1 つ開いて「7 か所にすべてインストール」を押すと、Claude Code、Codex、Gemini CLI、Grok Build、Antigravity、Cursor、Windsurf がすべて「最新」になり、続けてスキル健康レポートを確認します" /></p>
 
 - **n か所にすべてインストール** — スキルの **インストール** タブが、未インストールまたは更新のある有効なインストール先を数え、ワンクリックですべてに入れます。
   各行が **未インストール** から **最新** に変わり、どのエージェントに入れたかをトーストで知らせます。
 - **原本は 1 つ、エージェントは多数** — 同じスキルが Claude Code（`~/.claude/skills`）、Codex（`~/.agents/skills`）、Gemini CLI、Grok Build、Antigravity、Cursor、Windsurf に入り、その後の編集は自動同期ですべてのコピーに広がります。
 - **次はコストを確認** — **スキル健康** 画面が、インストール済みスキルが毎セッション占めるコンテキスト固定コスト（推定）、Claude Code のログから読んだ実際の発動回数、死んだスキル、肥大化した description をまとめて表示します。価値のないスキルはアーカイブし、いつでも復元できます。詳しくは [スキル健康レポート](#スキル健康レポート-skill-health-report) へ。
+
+**7 か所にすべてインストール — ワンクリック**
+
+<p align="center"><img src="docs/screenshots/skill-install-all.png" width="860" alt="「7 か所にすべてインストール」後にすべてのインストール先が最新になったスキル画面" /></p>
+
+**スキル健康レポート**
+
+<p align="center"><img src="docs/screenshots/health.png" width="860" alt="コンテキスト固定コスト・発動回数・死んだスキル・description の圧縮提案を表示したスキル健康レポート" /></p>
 
 ## インストール先
 
@@ -208,15 +294,25 @@ CLI 側で AI プロバイダーと API キーを設定してください。そ�
 |---|---|---|
 | Claude Code | `~/.claude/skills` | `<project>/.claude/skills` |
 | Codex | `~/.agents/skills` | `<project>/.agents/skills` |
-| Codex（旧） | `$CODEX_HOME/skills`（既定 `~/.codex/skills`） | |
-| Gemini CLI | `~/.gemini/skills` | `<project>/.gemini/skills` |
-| Grok Build | `~/.grok/skills` | `<project>/.grok/skills` |
-| Antigravity | `~/.gemini/antigravity/skills` | `<project>/.agent/skills` |
-| Cursor | `~/.cursor/skills` | `<project>/.cursor/skills` |
-| Windsurf | `~/.codeium/windsurf/skills` | `<project>/.windsurf/skills` |
+| Codex（旧） | `$CODEX_HOME/skills`（既定 `~/.codex/skills`）— フォルダーがあると初回起動時に有効 | |
+| Gemini CLI | `~/.gemini/skills` — `~/.gemini` があると自動で有効 | `<project>/.gemini/skills` |
+| Grok Build | `~/.grok/skills` — `~/.grok` があると自動で有効 | `<project>/.grok/skills` |
+| Antigravity | `~/.gemini/antigravity/skills` — `~/.gemini/antigravity` があると自動で有効 | `<project>/.agent/skills` |
+| Cursor | `~/.cursor/skills` — `~/.cursor` があると自動で有効 | `<project>/.cursor/skills` |
+| Windsurf | `~/.codeium/windsurf/skills` — `~/.codeium/windsurf` があると自動で有効 | `<project>/.windsurf/skills` |
 | Claude アプリ | ZIP アップロード（設定 › 機能 › スキル） | |
 
-各エージェントの設定フォルダーが見つかると、初回起動時に自動で有効になります。パスが異なる場合は アプリの **Locations › Change path** で合わせてください。
+パスが異なる場合は **Locations › Change path** で合わせてください。**Add project** でプロジェクトフォルダーを選ぶと、選んだエージェントの上記のパスが追加されます。
+
+## 同期状態
+
+| 状態 | 意味 | できること |
+|---|---|---|
+| 最新 | ライブラリと同じ | 削除 |
+| 更新あり | ライブラリの方が新しい | 更新（自動同期がオンなら自動） |
+| インストール先で変更 | インストール先で編集された | 比較 · 取り込み（インストール先 → ライブラリ） · 上書き |
+| 両方で変更 | 双方が編集された | 比較 · 取り込み · 上書き（選ばなかった側はゴミ箱へバックアップ） |
+| 名前だけ同じ別のスキル | このアプリがインストールしたものではなく、名前だけ一致 | 比較 · 取り込み · 上書き |
 
 ## スキル健康レポート (Skill Health Report)
 
@@ -264,10 +360,53 @@ npm test               # cargo test --workspace
 ```
 
 ```bash
-npm run lint           # clippy + UI チェック
+npm run lint           # clippy + UI チェック (JS 構文、インライン <style> 禁止、すべての t('…') に英語訳)
 ```
 
-詳しい構成やリリース手順は [英語版 README](README.md) と [docs/RELEASE.md](docs/RELEASE.md) を参照してください。
+```bash
+npm run screenshots    # docs/screenshots/*.png (英語)、docs/screenshots/ko/*.png (韓国語)
+```
+
+```bash
+npm run demo           # docs/screenshots/demo.gif · demo-ko.gif (25fps、ffmpeg が必要、gifsicle でさらに小さく)
+```
+
+```bash
+npm run build          # この OS のローカルインストーラー
+```
+
+```bash
+npm run build:mac      # Mac でユニバーサル .app + .dmg を作成 (rustup target add aarch64-apple-darwin x86_64-apple-darwin)
+```
+
+UI の作業は Tauri なしでブラウザープレビュー上で行えます。`scripts/mock-api.js` がアプリと同じ形のモックブリッジを提供します。
+プレビューの URL に `?lang=en|ko`、`?mode=light`、`?preset=forest`、`?empty=1`、`?welcome=1`、`?update=1`、`?importsec=caution|block` を付けると別の状態を確認できます。
+
+### 翻訳
+
+UI の文字列は `t('韓国語の原文')` で書き、英語は [`ui/shared/i18n-en.js`](ui/shared/i18n-en.js) に追加します。
+Rust から送るメッセージは `tr!("한국어", "English")` で書きます。英語訳が欠けていると `npm run lint` が失敗します。
+
+## プロジェクト構成
+
+```
+crates/core/        純粋なロジック + 単体テスト (SKILL.md の解析・検査、ライブラリ、インストール・同期、設定、ZIP、
+                    GitHub からの取り込み、差分比較、スキル健康レポート、セキュリティスキャン (mcp-firewall 移植)、多言語メッセージ)
+crates/devserver/   ブラウザープレビューサーバー
+src-tauri/src/      アプリの骨組み：コマンド、トレイ、ウィンドウ、ホットキー、ワーカー、自動更新、GitHub ダウンロード、セキュリティゲート
+ui/shared/          tokens.css, theme.js, i18n.js + i18n-en.js, util.js, icons.js, logos.js, bridge.js
+ui/dashboard/       ダッシュボード (概要 · ライブラリ · スキル · インストール先 · スキル健康 · テーマ · 通知とショートカット · 一般)
+scripts/            mock-api.js, preview.js, demo-gif.js, check-ui.js, make-icons.py, make-logos.js
+docs/assets/        README デモ GIF (概要、セキュリティゲートキーパー、検索・編集、差分比較、複数選択・ゴミ箱、ワンクリック同期)
+docs/screenshots/   README の静止画スクリーンショット (英語はルート、韓国語は ko/)
+```
+
+設定はアプリのデータフォルダー（Windows `%APPDATA%\com.cheapbutsimilar.skillslibrary\settings.json`、
+macOS `~/Library/Application Support/com.cheapbutsimilar.skillslibrary/settings.json`）に、
+インストール記録は同じフォルダーの `installs.json` にアトミックに保存されます。ライブラリの既定の場所もその下の `library` で、
+**General › Library folder** から Git・クラウドドライブのフォルダーに変更できます。
+
+詳しい構成やリリース手順は [英語版 README](README.md) と [docs/RELEASE.md](docs/RELEASE.md)、デザインの引き継ぎは [docs/HANDOFF.md](docs/HANDOFF.md) を参照してください。
 
 ## ライセンス
 
@@ -285,5 +424,5 @@ MIT
 
 **セキュリティエンジンと参考**
 
-- [`mcp-firewall`](https://github.com/cheapbutsimilar/mcp-firewall) — 内蔵 Rust セキュリティルール 62 個の移植元です。
+- [`mcp-firewall`](https://github.com/cheapbutsimilar/mcp-firewall) — 内蔵 Rust セキュリティルール 65 個のうち 62 個の移植元です（ネイティブのスキャンエンジンとして組み込んでいます）。
 - [NVIDIA SkillSpector](https://github.com/NVIDIA/SkillSpector)（Apache 2.0）— 任意の Deep Scan CLI 連携と、追加セキュリティルールの参考にしています。
