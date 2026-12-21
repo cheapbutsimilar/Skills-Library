@@ -1,11 +1,104 @@
+<div align="center">
+
 # Skills Library
 
-**English** | [한국어](README.ko.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md)
+**Every agent skill in one place — with a security gatekeeper built right into the app.**
+
+[![Built-in Security Gatekeeper — mcp-firewall · native Rust engine](https://img.shields.io/badge/Built--in%20Security%20Gatekeeper-mcp--firewall%20%C2%B7%20native%20Rust%20engine-7C6BFF?style=for-the-badge&labelColor=18181B)](#security-gatekeeper)
+
+[![6 engines — 65 rules](https://img.shields.io/badge/6%20engines-65%20rules-10B981?style=for-the-badge&labelColor=18181B)](#security-gatekeeper)
+[![zero-execution — offline · no Node.js](https://img.shields.io/badge/zero--execution-offline%20%C2%B7%20no%20Node.js-7C6BFF?style=for-the-badge&labelColor=18181B)](#security-gatekeeper)
+[![verdicts — SAFE 0–9 · CAUTION 10–49 · BLOCK 50–100](https://img.shields.io/badge/verdicts-SAFE%200%E2%80%939%20%C2%B7%20CAUTION%2010%E2%80%9349%20%C2%B7%20BLOCK%2050%E2%80%93100-FF453A?style=for-the-badge&labelColor=18181B)](#security-gatekeeper)
 
 A desktop app that keeps all your **agent skills in one place** — for Claude, Claude Code, Codex, Gemini CLI, Grok Build, Antigravity, Cursor and Windsurf.
 Keep the originals in a library, install them wherever you need them, and every edit flows to the installed copies.
 
-![Demo: import a skill from a GitHub URL, install it to every agent at once, compare an edited copy and share the library with a 7-character code](docs/screenshots/demo.gif)
+**English** | [한국어](README.ko.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md)
+
+</div>
+
+
+## Security Gatekeeper
+
+**Built-in Security Gatekeeper — powered by [`mcp-firewall`](https://github.com/cheapbutsimilar/mcp-firewall), native Rust engine.**
+
+The scanner is a Rust port of `mcp-firewall` v0.1.0 compiled straight into the app (`crates/core/src/security`) — no Node.js, no external runtime, nothing extra to install.
+It is a **zero-execution, offline** pre-flight check: **6 engines · 65 rules** (62 ported from mcp-firewall plus 3 Skills-Library rules) inspect every skill before it gets near an agent.
+
+![Built-in security gatekeeper — a SAFE 0 import goes straight in, while a skill hiding a prompt injection and credential theft is held back as BLOCK 100 with the full evidence report](docs/assets/hero-security-gate.gif)
+
+Skills are instructions and scripts an agent will follow, so the app checks them before they get near one.
+Nothing in the skill is executed, and no file content leaves your computer (a GitHub import only asks the GitHub API for the repository's public metadata).
+
+| Verdict badges on every skill card | Security scan report — SAFE 0 / 100 |
+|---|---|
+| ![Library cards with SAFE 0, CAUTION 35 and BLOCK 100 badges](docs/screenshots/security-badges.png) | ![SAFE 0 security scan report with engine chips and rule count](docs/screenshots/security-report-safe.png) |
+| **CAUTION — findings with file, line, rule ID and fix** | **CAUTION import gate — review before importing** |
+| ![CAUTION 35 report showing pipe-to-shell and suspicious egress findings](docs/screenshots/security-report-caution.png) | ![Import dialog asking to confirm a CAUTION skill](docs/screenshots/security-import-caution.png) |
+| **BLOCK import gate — held back with evidence** | **Blocked install gate — explicit checkbox required** |
+| ![BLOCK 100 import gate with instruction override and credential access findings](docs/screenshots/security-import-block.png) | ![Blocked install gate with evidence and confirmation checkbox](docs/screenshots/security-install-block.png) |
+
+### Optional second stage — Deep Scan with SkillSpector
+
+Next to the built-in Rust scan, the security report and skill page can run an optional second, AI-assisted scan with the external [NVIDIA SkillSpector](https://github.com/NVIDIA/SkillSpector) CLI. Nothing is bundled and nothing runs unless you ask for it: when `skillspector` is on your PATH (or in `~/.local/bin`), the app shows **Deep Scan (SkillSpector)**; when it is not found, the button copies the install command instead.
+
+```bash
+uv tool install --python 3.13 skillspector
+```
+
+Configure the CLI's AI provider and API key in its own settings. Depending on that configuration, SkillSpector may send skill content to an external AI service. Its result — risk score out of 100, severity and findings — is shown above the built-in report as a **separate** result; it never changes the built-in SAFE / CAUTION / BLOCK verdict or scan badge. A scan that runs longer than 30 seconds is stopped.
+
+| Deep Scan (SkillSpector) result — shown beside, not mixed into, the built-in verdict |
+|---|
+| ![Security scan with a SkillSpector Deep Scan result (risk score 77/100, High, one finding) above the built-in mcp-firewall CAUTION 35 report](docs/screenshots/skillspector-deep-scan.png) |
+
+### Six engines, 65 rules
+
+| Engine | Rules | What it looks for |
+|---|---:|---|
+| Prompt injection & hidden instructions | 12 | Instruction overrides, fake system prompts, concealment and credential-access instructions, text hidden in comments, markup, invisible or bidirectional characters, and MCP tool poisoning (`PI-012`) |
+| Obfuscation | 10 | Dynamic code execution, encoded or decoded payloads, embedded executables and code hidden behind escapes or whitespace |
+| Install hooks & supply chain | 14 | npm install hooks, `setup.py` install-time code, pipe-to-shell downloads, dangerous CI workflows, typosquatting, dependencies from outside the registry and dependency source redirection (`SC-014`) |
+| Exfiltration | 4 | Credential stores, suspicious egress destinations (webhooks, tunnels, paste sites, raw IPs) and credential-to-egress chains |
+| Shell execution & sandbox escape | 11 | Process execution, broad filesystem access, destructive commands, persistence, reverse shells, sandbox escape and excessive permissions (`SE-011`) |
+| Trust signals | 14 | Repository age, stars, commit history, license, forks and npm/PyPI reputation — GitHub and registry metadata only; skipped for local files |
+| **Total** | **65** | |
+
+The 62 upstream rules are ported from `mcp-firewall` v0.1.0; the 3 Skills-Library rules are:
+
+- `PI-012` **MCP tool poisoning** (High) — hidden directives in tool descriptions that could steer the agent before a call.
+- `SC-014` **Dependency source redirection** (Medium) — package registry overrides (`--index-url`, `--registry`) and direct Git dependencies.
+- `SE-011` **Excessive permissions** (Medium) — requests for admin/root privileges or broad access to the home or root directory.
+
+### Verdicts and scoring
+
+| Verdict | Score | Meaning | What the app does |
+|---|---|---|---|
+| **SAFE** | 0–9 | No medium-or-higher finding | Added to the library straight away |
+| **CAUTION** | 10–49 | Findings worth a look, or a scan that could not read everything | Shows every finding and waits for **Don't import** or **Import after review** |
+| **BLOCK** | 50–100 | A critical finding, or 50 points and above | Held back by default — importing or installing anyway needs an explicit checkbox |
+
+Each finding adds a severity weight: **Critical 50 · High 25 · Medium 10 · Low 3 · Info 0**.
+Any critical finding is a BLOCK, and any medium-or-higher finding is at least a CAUTION. A repeated rule adds 25% per extra hit, up to twice its weight.
+Trust signals are capped at 20 points, so on their own they can never turn a scan into a BLOCK.
+A scan that could not read everything (a file over 2 MB, more than 5,000 files / 80 MB, an unreadable file) is never SAFE.
+
+### Import gate, install gate and evidence
+
+- **Import gate** — GitHub URLs, folders, ZIP / `.skill` files, single `.md` files, drag and drop and share codes are scanned
+  before anything is saved: **SAFE** goes straight in, **CAUTION** shows the findings and waits for you to confirm,
+  and **BLOCK** is held back by default with the evidence (file · line · rule ID · why · fix) — importing anyway takes an explicit checkbox.
+- **Install gate** — installing a skill whose last scan is BLOCK (to an agent, or as a ZIP for the Claude app) shows the same
+  warning and checkbox first. Bulk install, *apply all updates* and auto sync skip BLOCK skills and tell you which ones.
+- **Badges and evidence** — every skill card and skill page shows the verdict and score. Click it to see each finding
+  (rule, file and line, the matched text, why it matters, how to fix it) and press **Rescan** after editing.
+  Skills are rescanned in the background whenever their content changes.
+
+Skills that were already on your machine (the first-launch import, importing from an install location, pulling an edited copy)
+are not held back; they are scanned right afterwards and get a badge. A static scan lowers risk but is not a guarantee — still read what you install.
+
+`cargo test --workspace` runs the upstream rule cases and fixtures, ported with the engine
+(`crates/core/tests/fixtures/mcp-firewall` — inert samples that are only ever read).
 
 ## Download
 
@@ -16,8 +109,16 @@ Keep the originals in a library, install them wherever you need them, and every 
 | Windows | `…_x64-setup.exe` | Run the installer |
 | macOS | `…_universal.dmg` | Open it and drag **Skills Library** into **Applications** |
 
-The app checks for updates automatically and asks before installing. Open **Patch Notes** in Settings to read earlier releases. Installers are built by the public
+The app checks for updates automatically and asks before installing. Installers are built by the public
 [release workflow](.github/workflows/release.yml) and every auto-update is verified with the app's update signature.
+
+### Patch notes and update prompts
+
+When a new version is available, the app shows its release notes before anything is installed — press **Update now** to install and restart, or **Later** to keep working without installing. Earlier releases stay readable under **General › Patch Notes** (fetched from GitHub Releases).
+
+| Patch Notes — earlier releases from General settings |
+|---|
+| ![Patch Notes dialog listing v0.1.42 with its release notes and v0.1.41 collapsed below](docs/screenshots/patch-notes.png) |
 
 > **Windows SmartScreen warning** — the installer is not signed with a paid code-signing certificate yet, so Windows may show
 > *“Windows protected your PC”* the first time. Click **More info → Run anyway**.
@@ -44,8 +145,11 @@ The app checks for updates automatically and asks before installing. Open **Patc
 - **Import from GitHub** — paste a repository or folder URL (`https://github.com/owner/repo` or `…/tree/branch/path`).
   Every folder with a `SKILL.md` is downloaded, validated and added to the library. Folders, ZIP and `.skill` files work too, and so does a single `.md` file (missing frontmatter is filled in from the file name and first paragraph) —
   even by drag and drop. On first launch, skills that are already installed are copied into the library (originals untouched).
-- **Security scan before import and install** — every skill is statically scanned by a built-in Rust port of [mcp-firewall](https://github.com/cheapbutsimilar/mcp-firewall)
-  (6 engines · 65 rules, no Node.js needed) and rated **SAFE / CAUTION / BLOCK** with a 0–100 risk score. See [Security scan](#security-scan).
+- **Security Gatekeeper before import and install** — every skill is statically scanned by a **built-in Rust port of [mcp-firewall](https://github.com/cheapbutsimilar/mcp-firewall)**
+  (6 engines · 65 rules, zero-execution, offline, no Node.js needed) and rated **SAFE / CAUTION / BLOCK** with a 0–100 risk score. If NVIDIA's `skillspector` CLI is installed, **Deep Scan (SkillSpector)** runs a second, AI-assisted scan on request and shows its report separately. See [Security Gatekeeper](#security-gatekeeper).
+- **Patch notes before updates** — the app checks for updates and shows the release notes with **Update now** / **Later** before installing; earlier releases are under **General › Patch Notes**. See [Patch notes and update prompts](#patch-notes-and-update-prompts).
+- **Multi-select and bulk delete** — tick a card's checkbox or drag a selection box across the grid (Shift adds, Ctrl/⌘ toggles), then delete the whole batch behind a confirmation dialog. See [Multi-select, drag box & Trash](#multi-select-drag-box--trash).
+- **Trash with one-click restore** — anything deleted moves to the **Trash (n)** tab, where each skill can be restored with one click or deleted permanently. Installed copies and symlinks are kept by default. See [Multi-select, drag box & Trash](#multi-select-drag-box--trash).
 - **Share with a code** — pick some skills or the whole library and press **Share**: you get a 7-character code like `AB3K9MZ`
   and a link. On another computer, paste either one into **Import** and the same skills land in that library — validation and
   duplicate handling work exactly like a ZIP import. Bundles hold up to 2 MB and expire after 30 days.
@@ -59,6 +163,8 @@ The app checks for updates automatically and asks before installing. Open **Patc
 - **Search anywhere** — <kbd>Ctrl+Alt+K</kbd> (<kbd>⌥⌘K</kbd> on macOS) opens the window with the search box focused. The app lives in the tray and tells you about new skills.
 - **English and Korean** — follows your OS language, switchable under **General › Language**.
 
+![Demo: import a skill from a GitHub URL, install it to every agent at once, compare an edited copy and share the library with a 7-character code](docs/screenshots/demo.gif)
+
 | Library | Compare (diff) |
 |---|---|
 | ![Library](docs/screenshots/library.png) | ![Diff](docs/screenshots/diff.png) |
@@ -68,6 +174,36 @@ The app checks for updates automatically and asks before installing. Open **Patc
 | ![Share](docs/screenshots/share.png) | ![Edit](docs/screenshots/skill-edit.png) |
 | **Locations** | **Overview** |
 | ![Locations](docs/screenshots/targets.png) | ![Overview](docs/screenshots/overview.png) |
+
+## Multi-select, drag box & Trash
+
+![Drag a purple selection box across four skill cards, confirm "Move 4 skill(s) to the trash?", then open Trash (4) and press Restore on one skill](docs/assets/library-multi-trash.gif)
+
+| Select cards with a drag box or checkboxes | Trash (n) — Restore or delete permanently |
+|---|---|
+| ![Four selected skill cards with the selection bar](docs/screenshots/select-bar.png) | ![Trash tab listing deleted skills with Restore and Delete permanently](docs/screenshots/trash.png) |
+
+- **Drag a box or tick cards** — drag on empty space in the library grid to select every card the box touches (hold Shift to add, Ctrl/⌘ to toggle).
+  You can also tick the checkbox on a card, or Shift-click for a range. While a selection is active, a plain click toggles a card instead of opening it.
+- **Pick bar** — shows **n selected · Select all · Clear selection · Delete** at the bottom of the library.
+- **Confirmed bulk delete** — **Delete** asks *“Move n skill(s) to the trash?”* with the skill names listed, and an optional checkbox to also remove unmodified installed copies from enabled apps.
+  Nothing is erased: the skills move to the trash, and the toast points you there.
+- **Trash tab** — the **Trash (n)** filter lists every deleted skill with its deletion time. **Restore** puts a skill back in the library with one click, **Delete permanently** (or **Empty trash**) removes the original and its trash record for good.
+  Restore also refuses to overwrite a skill you created with the same name in the meantime.
+- **Line effect** — selected cards get a violet outline with a soft ring (`#7C6BFF`), and checkboxes stay visible while picking so you can see exactly what will move.
+
+## One-click sync & Skill Health
+
+![Open one skill, press "Install to all 7", watch Claude Code, Codex, Gemini CLI, Grok Build, Antigravity, Cursor and Windsurf turn "Up to date", then check the Skill health report](docs/assets/one-click-sync.gif)
+
+| Install to all 7 — one click | Skill health report |
+|---|---|
+| ![Skill page after Install to all 7 with every location Up to date](docs/screenshots/skill-install-all.png) | ![Skill health report with context cost, invocations, dead skills and trim suggestions](docs/screenshots/health.png) |
+
+- **Install to all n** — a skill's **Install** tab counts the enabled locations that are missing it or out of date and installs it to all of them with one click.
+  Every row flips from **Not installed** to **Up to date** and a toast names the agents that were installed to.
+- **One source, many agents** — the same skill lands in Claude Code (`~/.claude/skills`), Codex (`~/.agents/skills`), Gemini CLI, Grok Build, Antigravity, Cursor and Windsurf, and later edits flow to every copy through auto sync.
+- **Then check what it costs** — the **Skill health** page adds up the fixed context cost (est.) the installed skills take in every session, real invocations from Claude Code logs, dead skills and bloated descriptions — and archives what is not worth its tokens, with restore any time. Details in [Skill Health Report](#skill-health-report).
 
 ## Install locations
 
@@ -118,34 +254,6 @@ If your paths differ, use **Locations › Change path**. **Add project** lets yo
 
 The table on the page sorts by fixed cost, 30/90-day invocations, last use or status.
 Formula, log-format details and limits are in [docs/SKILL-HEALTH.md](docs/SKILL-HEALTH.md).
-
-## Security scan
-
-Skills are instructions and scripts an agent will follow, so the app checks them before they get near one.
-The scanner is a Rust port of [mcp-firewall](https://github.com/cheapbutsimilar/mcp-firewall) v0.1.0 compiled into the app: nothing extra to install, nothing in the skill is executed,
-and no file content leaves your computer (a GitHub import only asks the GitHub API for the repository's public metadata).
-
-- **Optional Deep Scan (SkillSpector)** runs the external CLI only when requested. Install it with
-  `uv tool install --python 3.13 skillspector` and configure its AI provider. Depending on that configuration,
-  the CLI may send skill content to an external service. Its report is separate from the built-in verdict.
-- **Six engines, 65 rules** (62 upstream plus tool poisoning, dependency source redirection and excessive permissions) — prompt injection and hidden instructions, obfuscation, install hooks and supply chain, exfiltration,
-  shell execution and sandbox escape, and trust signals (repository age, stars, license … — for GitHub imports).
-- **Verdict** — a 0–100 risk score: **SAFE** (0–9), **CAUTION** (10–49), **BLOCK** (50–100). Any critical finding is a BLOCK.
-  A scan that could not read everything (a file over 2 MB, more than 5,000 files / 80 MB, an unreadable file) is never SAFE.
-- **Import gate** — GitHub URLs, folders, ZIP / `.skill` files, single `.md` files, drag and drop and share codes are scanned
-  before anything is saved. SAFE goes straight in. CAUTION shows the findings and waits for you to confirm.
-  BLOCK is held back by default and shows the evidence (file · line · rule ID · why); importing anyway takes an explicit checkbox.
-- **Install gate** — installing a skill whose last scan is BLOCK (to an agent, or as a ZIP for the Claude app) shows the same
-  warning and checkbox first. Bulk install, *apply all updates* and auto sync skip BLOCK skills and tell you which ones.
-- **Badges and evidence** — every skill card and skill page shows the verdict and score. Click it to see each finding
-  (rule, file and line, the matched text, why it matters, how to fix it) and press **Rescan** after editing.
-  Skills are rescanned in the background whenever their content changes.
-
-Skills that were already on your machine (the first-launch import, importing from an install location, pulling an edited copy)
-are not held back; they are scanned right afterwards and get a badge. A static scan lowers risk but is not a guarantee — still read what you install.
-
-`cargo test --workspace` runs the upstream rule cases and fixtures, ported with the engine
-(`crates/core/tests/fixtures/mcp-firewall` — inert samples that are only ever read).
 
 ## Development
 
@@ -206,6 +314,8 @@ src-tauri/src/      app shell: commands, tray, windows, hotkeys, workers, update
 ui/shared/          tokens.css, theme.js, i18n.js + i18n-en.js, util.js, icons.js, logos.js, bridge.js
 ui/dashboard/       dashboard (Overview · Library · Skill · Locations · Skill health · Theme · Alerts & Shortcuts · General)
 scripts/            mock-api.js, preview.js, demo-gif.js, check-ui.js, make-icons.py, make-logos.js
+docs/assets/        README demo GIFs (security gatekeeper, multi-select & trash, one-click sync)
+docs/screenshots/   README static screenshots (English at the root, Korean under ko/)
 ```
 
 Settings live in the app data folder — `%APPDATA%\com.cheapbutsimilar.skillslibrary\settings.json` on Windows,
