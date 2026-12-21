@@ -278,3 +278,12 @@ MIT
 ## 姉妹プロジェクト
 
 **[Agent-Meter](https://github.com/cheapbutsimilar/Agent-Meter)** — AI コーディングエージェントの使用量と残量を表示するデスクトップウィジェットです。
+
+## クレジット
+
+**制作ツール** — `Pickle` · `OpenAI Codex`
+
+**セキュリティエンジンと参考**
+
+- [`mcp-firewall`](https://github.com/cheapbutsimilar/mcp-firewall) — 内蔵 Rust セキュリティルール 62 個の移植元です。
+- [NVIDIA SkillSpector](https://github.com/NVIDIA/SkillSpector)（Apache 2.0）— 任意の Deep Scan CLI 連携と、追加セキュリティルールの参考にしています。

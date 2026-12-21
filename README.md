@@ -335,3 +335,12 @@ The trademarks belong to Anthropic, OpenAI, Google, xAI, Anysphere and Cognition
 ## Sister project
 
 **[Agent-Meter](https://github.com/cheapbutsimilar/Agent-Meter)** — a desktop widget that tracks how much of your AI coding agents' usage you have used and have left.
+
+## Credits
+
+**Built with** — `Pickle` · `OpenAI Codex`
+
+**Security engines & inspiration**
+
+- [`mcp-firewall`](https://github.com/cheapbutsimilar/mcp-firewall) — the original source of the 62 built-in Rust security rules.
+- [NVIDIA SkillSpector](https://github.com/NVIDIA/SkillSpector) (Apache 2.0) — the optional Deep Scan CLI integration and reference for additional security rules.

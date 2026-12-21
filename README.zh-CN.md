@@ -276,3 +276,12 @@ MIT
 ## 姊妹项目
 
 **[Agent-Meter](https://github.com/cheapbutsimilar/Agent-Meter)** — 一款显示 AI 编程智能体已用量与剩余量的桌面小组件。
+
+## 致谢
+
+**制作工具** — `Pickle` · `OpenAI Codex`
+
+**安全引擎与参考**
+
+- [`mcp-firewall`](https://github.com/cheapbutsimilar/mcp-firewall) — 内置 62 条 Rust 安全规则的原始来源。
+- [NVIDIA SkillSpector](https://github.com/NVIDIA/SkillSpector)（Apache 2.0）— 可选的 Deep Scan CLI 集成与额外安全规则的参考。

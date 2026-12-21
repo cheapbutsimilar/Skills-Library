@@ -338,3 +338,12 @@ MIT
 ## 자매 프로젝트
 
 **[Agent-Meter](https://github.com/cheapbutsimilar/Agent-Meter)** — AI 코딩 에이전트를 얼마나 썼고 얼마나 남았는지 보여주는 데스크톱 위젯이에요.
+
+## 크레딧
+
+**만든 도구** — `Pickle` · `OpenAI Codex`
+
+**보안 엔진과 참고**
+
+- [`mcp-firewall`](https://github.com/cheapbutsimilar/mcp-firewall) — 내장 Rust 보안 룰 62개의 원본이에요.
+- [NVIDIA SkillSpector](https://github.com/NVIDIA/SkillSpector)(Apache 2.0) — 선택형 Deep Scan CLI 연동과 추가 보안 룰 참고에 썼어요.
