@@ -128,7 +128,7 @@
       else if (c.attention) state = `<span class="state attn">${t('확인 필요 {n}개', { n: c.attention })}</span>`;
       else state = `<span class="state" data-tauri-drag-region>${t('모두 최신 · {ago}', { ago: ago(S.snap.at) })}</span>`;
     }
-    const up = S.update ? `<button class="badge-up" data-act="goto" data-arg="general">${t('v{v} 업데이트', { v: esc(S.update.version) })}</button>` : '';
+    const up = S.update ? `<button class="badge-up" data-act="updatePrompt">${t('v{v} 업데이트', { v: esc(S.update.version) })}</button>` : '';
     return `<header class="titlebar" data-tauri-drag-region>
       <span class="mark" data-tauri-drag-region></span>
       <span class="app" data-tauri-drag-region>Skills Library</span>
@@ -741,7 +741,7 @@
     const s = S.settings;
     const up = !S.release
       ? `<span class="note">${t('개발 빌드라 업데이트를 확인하지 않아요')}</span>`
-      : S.update ? btn('updateInstall', t('v{v} 설치하고 다시 시작', { v: esc(S.update.version) }), { cls: 'primary' }) : btn('updateCheck', t('지금 확인'), {});
+      : S.update ? btn('updatePrompt', t('v{v} 업데이트', { v: esc(S.update.version) }), { cls: 'primary' }) : btn('updateCheck', t('지금 확인'), {});
     const sysName = L10N.detect() === 'ko' ? '한국어' : 'English';
     return `<div class="page">
       <div class="page-head"><div class="t"><h1>${t('일반')}</h1><p>${t('언어, 라이브러리 폴더, 동기화, 시작·업데이트 설정이에요.')}</p></div></div>
@@ -765,8 +765,9 @@
       </div></div>
       <h2>${t('업데이트')}</h2>
       <div class="card"><div class="rows">
-        ${row(t('지금 버전 v{v}', { v: esc(S.version) }), S.update ? t('새 버전 v{v}이 있어요', { v: esc(S.update.version) }) : t('3시간마다 확인해요'), up)}
-        ${row(t('자동 업데이트'), t('새 버전을 받으면 바로 설치하고 다시 시작해요'), sw('data-set="autoUpdate"', s.autoUpdate))}
+        ${row(t('지금 버전 v{v}', { v: esc(S.version) }), S.update ? t('새 버전 v{v}이 있어요', { v: esc(S.update.version) }) : '', up)}
+        ${row(t('업데이트 자동 확인'), t('3시간마다 확인하고 설치 전에 알려드려요'), sw('data-set="autoUpdate"', s.autoUpdate))}
+        ${row(t('패치노트'), '', btn('historyPage', t('패치노트 보기')))}
       </div></div>
       <h2>${t('데이터')}</h2>
       <div class="card"><div class="rows">
@@ -1185,18 +1186,58 @@
   function closeDiff() { S.diff = null; renderModal(); }
 
   // ───────────────────────── 대화상자 ─────────────────────────
+  function noteBody(notes) {
+    // HTML과 링크는 실행하지 않고 제목과 강조만 표시해요.
+    const text = esc(notes?.trim() || t('이 버전의 패치노트가 없어요.'))
+      .replace(/^#{1,6} +(.+)$/gm, '<strong>$1</strong>')
+      .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
+    return `<div class="release-text">${text}</div>`;
+  }
+
+  let notifiedVersion = '';
+  async function showUpdate(manual = false) {
+    const u = S.update;
+    if (!u || S.modal || S.sec || S.diff || S.share || S.bulk || (!manual && notifiedVersion === u.version)) return;
+    notifiedVersion = u.version;
+    const choice = await ask({
+      title: t('v{v} 업데이트', { v: u.version }), releaseBody: noteBody(u.notes),
+      ok: t('지금 업데이트'), cancel: t('나중에'), updatePrompt: true,
+    });
+    if (choice === 'ok' && await leaveOk()) await run(() => call('update_install'));
+  }
+
+  async function showHistory(page = 1) {
+    if (!S.modal) ask({ title: t('패치노트'), history: true, ok: t('닫기') });
+    const m = S.modal;
+    if (!m.history) return;
+    m.releaseBody = esc(t('불러오는 중…'));
+    renderModal();
+    let data;
+    try { data = await call('patch_notes', { page }); } catch { /* 오프라인 안내 */ }
+    if (S.modal !== m) return;
+    const notes = data?.entries.map((u, i) =>
+      `<details ${i === 0 ? 'open' : ''}><summary>v${esc(u.version)}</summary>${noteBody(u.notes)}</details>`).join('');
+    const fallback = t('패치노트를 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.');
+    m.releaseBody = (notes || esc(fallback)) + `<div class="row-inline">
+      ${page > 1 ? btn('historyPage', t('최신 쪽으로'), { arg: page - 1 }) : ''}
+      ${data?.more ? btn('historyPage', t('이전 버전 더 보기'), { arg: page + 1 }) : ''}
+      ${!data ? btn('historyPage', t('다시 시도'), { arg: page }) : ''}</div>`;
+    renderModal();
+    document.getElementById('modal-ok')?.focus();
+  }
+
   function modalHtml() {
     const m = S.modal;
     if (!m) return '';
-    return `<div class="modal-back" data-act="modalBack"><div class="modal" role="dialog" aria-modal="true">
-      <h3>${esc(m.title)}</h3>${m.msg ? `<p>${m.msg}</p>` : ''}
+    return `<div class="modal-back" data-act="modalBack"><div class="modal${m.releaseBody ? ' releases' : ''}" role="dialog" aria-modal="true">
+      <h3>${esc(m.title)}</h3>${m.releaseBody ? `<div class="release-body">${m.releaseBody}</div>` : ''}${m.msg ? `<p>${m.msg}</p>` : ''}
       ${m.input ? `<input class="inp wide mono" id="modal-input" data-model="modal.input.value" value="${esc(m.input.value)}" placeholder="${esc(m.input.placeholder || '')}" autocomplete="off" spellcheck="false"/>` : ''}
       ${m.examples ? `<div class="chips ex">${m.examples.map(x => `<button class="chip" data-act="modalExample" data-arg="${esc(x)}">${esc(x.replace('https://github.com/', ''))}</button>`).join('')}</div>` : ''}
       ${m.seg ? seg('modalSeg', m.seg.options, m.seg.value) : ''}
       ${m.chips ? `<div class="chips">${m.chips.options.map(([v, l]) => `<button class="chip ${m.chips.value.includes(v) ? 'on' : ''}" data-act="modalChip" data-arg="${esc(v)}">${agentBadge(v)}${esc(l)}</button>`).join('')}</div>` : ''}
       ${m.check ? `<label class="chk"><input type="checkbox" id="modal-check" ${m.check.on ? 'checked' : ''}/> ${esc(m.check.label)}</label>` : ''}
       ${m.busy ? `<div class="note busy">${esc(m.busy)}</div>` : ''}
-      <div class="btns">${btn('modalCancel', m.cancel || t('취소'), { cls: 'ghost' })}${m.alt ? btn('modalAlt', m.alt, { icon: m.altIcon || '' }) : ''}${btn('modalOk', m.ok || t('확인'), { cls: m.danger ? 'danger solid' : 'primary', id: 'modal-ok', disabled: !!m.busy })}</div>
+      <div class="btns">${m.history ? '' : btn('modalCancel', m.cancel || t('취소'), { cls: 'ghost' })}${m.alt ? btn('modalAlt', m.alt, { icon: m.altIcon || '' }) : ''}${btn('modalOk', m.ok || t('확인'), { cls: m.danger ? 'danger solid' : 'primary', id: 'modal-ok', disabled: !!m.busy })}</div>
     </div></div>`;
   }
 
@@ -1208,7 +1249,7 @@
       S.lastChips = opts.chips ? opts.chips.value.slice() : [];
       renderModal();
       setTimeout(() => {
-        const el = opts.trashConfirm ? $modal.querySelector('[data-act="modalCancel"]')
+        const el = opts.trashConfirm || opts.updatePrompt ? $modal.querySelector('[data-act="modalCancel"]')
           : document.getElementById(opts.input ? 'modal-input' : 'modal-ok');
         if (el) el.focus();
       }, 0);
@@ -1221,7 +1262,11 @@
     renderModal();
     m.resolve(result);
   }
-  function renderModal() { $modal.innerHTML = S.modal ? modalHtml() : S.sec ? secHtml() : S.diff ? diffHtml() : S.share ? shareHtml() : S.bulk ? bulkHtml() : ''; }
+  function renderModal() {
+    $modal.innerHTML = S.modal ? modalHtml() : S.sec ? secHtml() : S.diff ? diffHtml() : S.share ? shareHtml() : S.bulk ? bulkHtml() : '';
+    // 기존 확인 창을 덮어쓰지 않고 닫힌 뒤에 새 버전을 알려요.
+    if (!$modal.firstChild && S.update && S.update.version !== notifiedVersion) setTimeout(() => showUpdate(), 0);
+  }
 
   // ───────────────────────── 그리기 ─────────────────────────
   function page() {
@@ -1295,6 +1340,7 @@
     if (S.slug !== slug) { S.detail = null; S.draft = null; S.file = null; S.issues = null; S.tagInput = ''; }
     S.page = 'skill'; S.slug = slug; S.tab = tab || 'install';
     render();
+    detectScanner();
     await loadDetail();
   }
 
@@ -1415,14 +1461,65 @@
     return `<span class="tag sec ${SEC_CLS[sec.verdict] || ''}"${act} title="${esc(tip)}">${I.shield}<b>${esc(sec.verdict)}</b><span class="num">${sec.score}</span></span>`;
   }
 
-  /** 스킬 화면 머리말 아래 한 줄: 배지 · 탐지 수 · 검사 시각 · 근거 보기 · 재스캔 */
+  const installCommand = 'uv tool install --python 3.13 skillspector';
+  let available = null;
+  async function detectScanner() {
+    let found = false;
+    try { found = await call('skillspector_available'); } catch { /* 선택 기능 */ }
+    if (available === found) return;
+    available = found;
+    if (S.page === 'skill') render();
+    if (S.sec?.kind === 'report') renderModal();
+  }
+
+  function deepControl(slug) {
+    if (available === null) return '';
+    if (!available) return btn('copyInstall', installCommand, { cls: 'sm ghost mono', icon: 'copy', title: t('설치 명령 복사') });
+    return btn('deepScan', S.sec?.scanning ? t('검사하는 중…') : t('심층 검사 (SkillSpector)'), {
+      arg: slug, cls: 'sm', disabled: !!(S.sec?.scanning || S.sec?.busy),
+      title: t('CLI 설정에 따라 외부 AI 서비스로 스킬 내용이 전송될 수 있어요.'),
+    });
+  }
+
+  function deepBody(v) {
+    if (v.scanning) return `<div class="note busy">SkillSpector · ${t('검사하는 중…')}</div>`;
+    if (v.deepError) return `<div class="err">${esc(v.deepError)}</div>`;
+    if (!v.deep) return '';
+    const { risk_assessment: risk, issues, analysis_completeness: coverage } = v.deep;
+    const severity = value => esc(sevWord(value.toLowerCase()));
+    return `<section class="deep-result">
+      <b>SkillSpector · ${t('위험 점수 {n}/100', { n: risk.score })} · ${severity(risk.severity)} · ${t('탐지 {n}건', { n: issues.length })}</b>
+      ${coverage?.is_complete === false ? `<div class="warn">${t('일부만 검사했어요.')}</div>` : ''}
+      ${issues.map(f => {
+        const loc = f.location;
+        const where = loc?.file ? esc(loc.file) + (loc.start_line ? ':' + esc(loc.start_line) : '') : '';
+        return `<div class="sec-f"><div class="sec-fh"><b>${severity(f.severity)} · ${esc(f.category || 'SkillSpector')}</b>
+          <span class="mono sec-where">${where}</span></div>
+          <p>${esc(f.finding)}</p><p class="note">${esc(f.explanation)}</p></div>`;
+      }).join('')}
+    </section>`;
+  }
+
+  async function deepScan(slug) {
+    if (!S.sec) await openSec(slug);
+    const v = S.sec;
+    if (v?.kind !== 'report' || v.slug !== slug || v.scanning || v.busy) return;
+    v.scanning = true;
+    v.deepError = '';
+    renderModal();
+    try { v.deep = await call('deep_scan', { slug }); }
+    catch (e) { v.deepError = String(e); detectScanner(); }
+    v.scanning = false;
+    if (S.sec === v) renderModal();
+  }
+
   function secLine(s) {
     const b = s.security;
     const parts = b
       ? [b.findings ? t('탐지 {n}건', { n: b.findings }) : t('탐지 없음'), t('{when} 검사', { when: ago(b.scannedAt) })]
       : [t('보안 검사를 기다리는 중이에요')];
     return `<div class="hline sec">${I.shield}<span>${t('보안 검사')}</span>${secTag(b, s.slug)}<span>${parts.join(' · ')}</span>
-      ${btn('secOpen', t('근거 보기'), { cls: 'sm ghost', arg: s.slug })}${btn('secRescan', t('재스캔'), { cls: 'sm', icon: 'refresh', arg: s.slug, title: t('지금 내용으로 다시 검사해요') })}</div>`;
+      ${btn('secOpen', t('근거 보기'), { cls: 'sm ghost', arg: s.slug })}${btn('secRescan', t('재스캔'), { cls: 'sm', icon: 'refresh', arg: s.slug, title: t('지금 내용으로 다시 검사해요') })}${deepControl(s.slug)}</div>`;
   }
 
   /** 탐지 한 건: 심각도 · 룰 ID · 제목 · 파일:줄 · 걸린 줄 · 왜 위험한지 · 조치 */
@@ -1463,7 +1560,7 @@
       const tip = skipped ? t('GitHub 저장소 정보가 없어서 건너뛰었어요 (내 컴퓨터의 파일이거나 정보를 받지 못했어요)') : t('탐지 {n}건', { n: e.findings });
       return `<span class="tag ${skipped ? 'stale' : e.findings ? 'attn' : ''}" title="${esc(tip)}">${engineWord(e.engine)}<span class="num">${skipped ? t('건너뜀') : e.findings}</span></span>`;
     }).join('');
-    const meta = [t('파일 {n}개 검사', { n: rep.filesScanned }), t('엔진 6개 · 룰 62개'), `mcp-firewall v${esc(rep.engineVersion || '')}`];
+    const meta = [t('파일 {n}개 검사', { n: rep.filesScanned }), t('엔진 6개 · 룰 65개'), `mcp-firewall v${esc(rep.engineVersion || '')}`];
     if (rep.scannedAt) meta.push(t('{when} 검사', { when: ago(rep.scannedAt) }));
     return `${sum}${lead}${secNotes(rep)}${list}
       <div class="sec-foot"><div class="chips">${engines}</div><div class="note">${meta.join(' · ')}</div></div>`;
@@ -1475,13 +1572,15 @@
     const busy = msg => `<div class="sec-body"><div class="note busy">${esc(msg)}</div></div>`;
     if (v.kind === 'report') {
       const body = v.busy ? busy(t('검사하는 중…'))
-        : v.error ? `<div class="sec-body"><div class="err">${I.alert}<span>${esc(v.error)}</span></div></div>`
-        : `<div class="sec-body">${secBody(v.report)}</div>`;
+        : `<div class="sec-body">${deepBody(v)}<b>mcp-firewall</b>
+          ${v.error ? `<div class="err">${I.alert}<span>${esc(v.error)}</span></div>` : secBody(v.report)}</div>`;
       const src = v.report && v.report.source ? `<div class="note">${t('가져온 곳: {src}', { src: `<span class="mono">${esc(v.report.source)}</span>` })}</div>` : '';
       return wrap(t('보안 검사'), `
         <div class="d-top"><h3>${t('보안 검사')}<span class="mono">${esc(v.slug)}</span></h3></div>
-        ${src}${body}
-        <div class="btns">${btn('secRescan', t('재스캔'), { icon: 'refresh', arg: v.slug, disabled: !!v.busy, title: t('지금 내용으로 다시 검사해요') })}<span class="gap"></span>${btn('secClose', t('닫기'), { cls: 'primary', id: 'sec-ok' })}</div>`);
+        ${src}
+        <div class="row-inline">${deepControl(v.slug)}</div>
+        ${body}
+        <div class="btns">${btn('secRescan', t('재스캔'), { icon: 'refresh', arg: v.slug, disabled: !!(v.busy || v.scanning), title: t('지금 내용으로 다시 검사해요') })}<span class="gap"></span>${btn('secClose', t('닫기'), { cls: 'primary', id: 'sec-ok' })}</div>`);
     }
     if (v.kind === 'install') {
       return wrap(t('차단된 스킬이에요'), `
@@ -1521,6 +1620,7 @@
 
   /** 스킬의 마지막 검사 결과와 근거를 보여줘요. rescan이면 지금 내용으로 다시 검사해요. */
   async function openSec(slug, rescan) {
+    if (available !== true) detectScanner();
     const prev = S.sec && S.sec.kind === 'report' && S.sec.slug === slug ? S.sec.report : null;
     const v = { kind: 'report', slug, busy: true, report: prev, error: '' };
     showSec(v);
@@ -2044,10 +2144,11 @@
       const u = await run(() => call('update_check'));
       if (u === undefined) return;
       S.update = u;
-      toast(u ? t('v{v}이 있어요', { v: u.version }) : t('최신 버전이에요'));
+      if (u) showUpdate(); else toast(t('최신 버전이에요'));
       render();
     },
-    updateInstall: () => run(() => call('update_install')),
+    updatePrompt: () => showUpdate(true),
+    historyPage: el => showHistory(Number(el.dataset.arg) || 1),
 
     healthRefresh: () => loadHealth(),
     hSort: el => {
@@ -2083,6 +2184,11 @@
       if (r) { S.snap = r.snapshot; S.settings = r.settings; cu.result = r.report; cu.picks = {}; cu.bulk = 'newest'; toast(r.report.errors.length ? t('일부는 정리하지 못했어요') : t('정리했어요'), r.report.errors.length > 0); }
       render();
       await loadPlan();
+    },
+    deepScan: el => deepScan(el.dataset.arg),
+    copyInstall: async () => {
+      const ok = await copyText(installCommand);
+      toast(ok ? t('복사했어요') : t('복사하지 못했어요 — 화면의 글자를 직접 선택해 복사해 주세요'), !ok);
     },
     secOpen: el => openSec(el.dataset.arg),
     secRescan: el => openSec(el.dataset.arg, true),
@@ -2251,7 +2357,7 @@
     const inField = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '');
     if (S.modal) {
       if (e.key === 'Escape') { e.preventDefault(); closeModal('cancel'); }
-      if (S.modal?.trashConfirm) return;
+      if (S.modal?.trashConfirm || S.modal?.updatePrompt || S.modal?.history) return;
       if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); A.modalOk(); }
       return;
     }
@@ -2329,6 +2435,7 @@
     await applyLang(true);
     render();
 
+    showUpdate();
     loadHealth(true);
     loadTrash();
 
@@ -2351,7 +2458,7 @@
       else if (ev.type === 'focusSearch') focusSearch();
       else if (ev.type === 'drag') $drop.classList.toggle('on', !!ev.over);
       else if (ev.type === 'imported') afterImport(ev.slugs || [], ev.errors || [], ev.pending || []);
-      else if (ev.type === 'update') { S.update = ev.info || null; render(); }
+      else if (ev.type === 'update') { S.update = ev.info || null; render(); showUpdate(); }
       else if (ev.type === 'hotkey') { S.hotkeyError = ev.error || null; render(); }
     });
   }

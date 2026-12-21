@@ -1,5 +1,5 @@
 //! 설치 전 보안 검사예요. [mcp-firewall](https://github.com/cheapbutsimilar/mcp-firewall) v0.1.0의
-//! 6대 엔진 · 62개 룰 · SAFE / CAUTION / BLOCK (0–100점) 판정을 Rust로 그대로 옮겼어요.
+//! 6대 엔진 · 62개 룰과 자체 룰 3개 · SAFE / CAUTION / BLOCK (0–100점) 판정을 Rust로 그대로 옮겼어요.
 //! Node.js 없이 앱 안에서 바로 돌아요.
 //!
 //! 검사 대상은 **읽기만** 해요. 어떤 파일도 실행하거나 설치하지 않아요.
@@ -52,7 +52,7 @@ use std::path::Path;
 
 /// 옮겨 온 원본 버전. 룰이 바뀌면 올려서, 저장해 둔 검사 결과를 다시 만들게 해요.
 pub const UPSTREAM_VERSION: &str = "0.1.0";
-pub const RULES_VERSION: u32 = 1;
+pub const RULES_VERSION: u32 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

@@ -556,7 +556,7 @@
     },
     init: () => ({
       settings: clone(settings), snapshot: snapshot(), version: '0.1.0', platform: qs.get('platform') || 'windows', release: true,
-      update: qs.get('update') ? { version: '0.1.42', notes: '' } : null,
+      update: qs.get('update') ? { version: '0.1.42', notes: L('보안 검사 개선', 'Improved security scans') } : null,
       dataDir: '/home/me/.local/share/com.cheapbutsimilar.skillslibrary',
       defaultLibrary: '/home/me/.local/share/com.cheapbutsimilar.skillslibrary/library', hotkeyError: null, firstRun: false,
       firstImported: qs.get('welcome') ? 4 : 0,
@@ -807,6 +807,18 @@
     open_url: ({ url }) => { window.open(url, '_blank'); },
     win_minimize: () => null, win_toggle_maximize: () => null, win_close: () => toast(L('미리보기에서는 창을 닫지 않아요', 'The preview does not close the window')),
     hotkey_suspend: () => null, hotkey_resume: () => null,
+    skillspector_available: () => qs.has('skillspector'),
+    deep_scan: () => ({
+      risk_assessment: { score: 77, severity: 'HIGH' },
+      issues: [{ severity: 'HIGH', location: { file: 'SKILL.md', start_line: 4 }, finding: L('권한 요청', 'Permission request') }],
+    }),
+    patch_notes: () => {
+      if (qs.has('offline')) throw new Error('offline');
+      return { entries: [
+        { version: '0.1.42', notes: L('보안 검사 개선', 'Improved security scans') },
+        { version: '0.1.41', notes: L('휴지통 추가', 'Added trash') },
+      ], more: false };
+    },
     update_check: () => null,
     update_install: () => { toast(L('미리보기에서는 설치하지 않아요', 'The preview does not install updates')); },
   };

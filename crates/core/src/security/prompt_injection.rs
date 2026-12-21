@@ -247,6 +247,7 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
             ..Rule::new("PI-010")
         },
         Rule { applies: Some(docs_only), patterns: Some(&REMOTE_INSTRUCTION_PATTERNS), ..Rule::new("PI-011") },
+        Rule { patterns: Some(&super::tables::TOOL_POISONING), ..Rule::new("PI-012") },
     ]
 });
 

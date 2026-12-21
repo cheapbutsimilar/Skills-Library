@@ -888,6 +888,7 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
         },
         Rule { applies: Some(package_json), check: Some(check_expansion_limit), ..Rule::new("SC-013") },
         Rule { applies: Some(pth), check: Some(check_pth), ..Rule::new("SC-012") },
+        Rule { patterns: Some(&super::tables::SOURCE_REDIRECT), ..Rule::new("SC-014") },
     ]
 });
 
