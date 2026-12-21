@@ -18,6 +18,16 @@ Claude · Claude Code · Codex · Gemini CLI · Grok Build · Antigravity · Cur
 </div>
 
 
+## 한눈에 보기
+
+<p align="center"><img src="docs/assets/hero-overview.gif" width="860" alt="전체 데모: 라이브러리에서 검색하고 스킬을 골라 연 뒤, 프롬프트 인젝션을 숨긴 GitHub 가져오기가 BLOCK 100으로 막히고, 7곳에 모두 설치를 누르면 모든 에이전트가 최신이 돼요" /></p>
+
+핵심 흐름을 차분하게 한 번에 둘러보는 데모예요 — 모든 화면은 실제 대시보드예요.
+
+1. **라이브러리** — 검색하고, 끌어서 고르고, 스킬을 열어요 → [검색·편집·파일](#검색편집파일)
+2. **보안 게이트** — 프롬프트 인젝션과 자격 증명 유출을 숨긴 GitHub 가져오기가 근거 리포트와 함께 **BLOCK 100**으로 막혀요 → [보안 게이트키퍼](#보안-게이트키퍼)
+3. **원클릭 동기화** — **7곳에 모두 설치**를 누르면 Claude Code, Codex, Gemini CLI, Grok Build, Antigravity, Cursor, Windsurf에 한 번에 들어가요 → [원클릭 동기화 & 스킬 건강](#원클릭-동기화--스킬-건강)
+
 ## 보안 게이트키퍼
 
 **내장 보안 게이트키퍼(Built-in Security Gatekeeper) — [`mcp-firewall`](https://github.com/cheapbutsimilar/mcp-firewall) 네이티브 Rust 엔진.**
@@ -25,18 +35,34 @@ Claude · Claude Code · Codex · Gemini CLI · Grok Build · Antigravity · Cur
 검사 엔진은 `mcp-firewall` v0.1.0을 Rust로 옮겨 앱 안(`crates/core/src/security`)에 그대로 넣었어요. Node.js도, 따로 설치할 것도 없어요.
 스킬 안의 어떤 것도 실행하지 않는 **제로 실행(zero-execution)·오프라인** 사전 검사로, **엔진 6개 · 룰 65개**(mcp-firewall에서 옮긴 62개 + Skills-Library 자체 룰 3개)가 스킬이 에이전트에 닿기 전에 먼저 봐요.
 
-![내장 보안 게이트키퍼 — SAFE 0으로 통과한 가져오기는 바로 들어가고, 프롬프트 인젝션과 자격 증명 유출을 숨긴 스킬은 BLOCK 100으로 막혀 전체 근거 리포트를 보여 줘요](docs/assets/hero-security-gate.gif)
+<p align="center"><img src="docs/assets/hero-security-gate.gif" width="860" alt="내장 보안 게이트키퍼 — SAFE 0으로 통과한 가져오기는 바로 들어가고, 프롬프트 인젝션과 자격 증명 유출을 숨긴 스킬은 BLOCK 100으로 막혀 전체 근거 리포트를 보여 줘요" /></p>
 
 스킬은 에이전트가 그대로 따르는 지시와 스크립트라서, 에이전트에 닿기 전에 앱이 먼저 검사해요.
 스킬 안의 어떤 것도 실행하지 않으며, 파일 내용은 컴퓨터 밖으로 나가지 않아요(GitHub에서 가져올 때만 GitHub API에 저장소 공개 정보를 물어봐요).
 
-| 모든 스킬 카드에 붙는 판정 배지 | 보안 검사 리포트 — SAFE 0 / 100 |
-|---|---|
-| ![SAFE 0, CAUTION 35, BLOCK 100 배지가 붙은 라이브러리 카드](docs/screenshots/ko/security-badges.png) | ![엔진 칩과 룰 수가 보이는 SAFE 0 보안 검사 리포트](docs/screenshots/ko/security-report-safe.png) |
-| **CAUTION — 파일·줄·룰 ID·조치가 붙은 탐지 목록** | **CAUTION 가져오기 게이트 — 확인 후 가져오기** |
-| ![받아서 바로 셸로 넘기기와 수상한 전송 목적지가 나온 CAUTION 35 리포트](docs/screenshots/ko/security-report-caution.png) | ![CAUTION 스킬을 확인하라고 묻는 가져오기 대화상자](docs/screenshots/ko/security-import-caution.png) |
-| **BLOCK 가져오기 게이트 — 근거와 함께 막힘** | **막힌 설치 게이트 — 체크박스로 한 번 더 확인** |
-| ![지침 무시와 자격 증명 접근 탐지가 나온 BLOCK 100 가져오기 게이트](docs/screenshots/ko/security-import-block.png) | ![근거와 확인 체크박스가 있는 차단 설치 게이트](docs/screenshots/ko/security-install-block.png) |
+**모든 스킬 카드에 붙는 판정 배지**
+
+<p align="center"><img src="docs/screenshots/ko/security-badges.png" width="860" alt="SAFE 0, CAUTION 35, BLOCK 100 배지가 붙은 라이브러리 카드" /></p>
+
+**보안 검사 리포트 — SAFE 0 / 100**
+
+<p align="center"><img src="docs/screenshots/ko/security-report-safe.png" width="860" alt="엔진 칩과 룰 수가 보이는 SAFE 0 보안 검사 리포트" /></p>
+
+**CAUTION — 파일·줄·룰 ID·조치가 붙은 탐지 목록**
+
+<p align="center"><img src="docs/screenshots/ko/security-report-caution.png" width="860" alt="받아서 바로 셸로 넘기기와 수상한 전송 목적지가 나온 CAUTION 35 리포트" /></p>
+
+**CAUTION 가져오기 게이트 — 확인 후 가져오기**
+
+<p align="center"><img src="docs/screenshots/ko/security-import-caution.png" width="860" alt="CAUTION 스킬을 확인하라고 묻는 가져오기 대화상자" /></p>
+
+**BLOCK 가져오기 게이트 — 근거와 함께 막힘**
+
+<p align="center"><img src="docs/screenshots/ko/security-import-block.png" width="860" alt="지침 무시와 자격 증명 접근 탐지가 나온 BLOCK 100 가져오기 게이트" /></p>
+
+**막힌 설치 게이트 — 체크박스로 한 번 더 확인**
+
+<p align="center"><img src="docs/screenshots/ko/security-install-block.png" width="860" alt="근거와 확인 체크박스가 있는 차단 설치 게이트" /></p>
 
 ### 선택형 2차 검사 — NVIDIA SkillSpector Deep Scan
 
@@ -48,9 +74,9 @@ uv tool install --python 3.13 skillspector
 
 CLI에 AI 제공자와 API 키를 설정해 주세요. 그 설정에 따라 SkillSpector가 스킬 내용을 외부 AI 서비스로 보낼 수 있어요. 결과(위험 점수 0~100, 심각도, 탐지 목록)는 내장 리포트 위에 **별도의 결과**로 표시되고, 내장 판정(SAFE / CAUTION / BLOCK)이나 배지 점수는 바꾸지 않아요. 30초를 넘기면 검사를 중단해요.
 
-| 내장 판정과 따로 표시되는 심층 검사(SkillSpector) 결과 |
-|---|
-| ![내장 mcp-firewall CAUTION 35 리포트 위에 SkillSpector 심층 검사 결과(위험 점수 77/100, 높음, 탐지 1건)가 따로 표시된 보안 검사 화면](docs/screenshots/ko/skillspector-deep-scan.png) |
+**내장 판정과 따로 표시되는 심층 검사(SkillSpector) 결과**
+
+<p align="center"><img src="docs/screenshots/ko/skillspector-deep-scan.png" width="860" alt="내장 mcp-firewall CAUTION 35 리포트 위에 SkillSpector 심층 검사 결과(위험 점수 77/100, 높음, 탐지 1건)가 따로 표시된 보안 검사 화면" /></p>
 
 ### 탐지 엔진 6개, 룰 65개
 
@@ -114,9 +140,9 @@ CLI에 AI 제공자와 API 키를 설정해 주세요. 그 설정에 따라 Skil
 
 새 버전이 있으면 설치하기 전에 릴리스 노트를 먼저 보여줘요. **지금 업데이트**를 누르면 설치하고 다시 시작하며, **나중에**를 누르면 아무것도 설치하지 않은 채 닫혀요. 지난 릴리스의 변경 사항은 **일반 › 패치노트 보기**에서 최신순으로 읽을 수 있어요(GitHub 릴리스에서 가져와요).
 
-| 일반 › 패치노트 보기 — 이전 릴리스의 변경 사항 |
-|---|
-| ![v0.1.42의 릴리스 노트가 펼쳐지고 v0.1.41이 아래에 접힌 채로 보이는 패치노트 대화상자](docs/screenshots/ko/patch-notes.png) |
+**일반 › 패치노트 보기 — 이전 릴리스의 변경 사항**
+
+<p align="center"><img src="docs/screenshots/ko/patch-notes.png" width="860" alt="v0.1.42의 릴리스 노트가 펼쳐지고 v0.1.41이 아래에 접힌 채로 보이는 패치노트 대화상자" /></p>
 
 > **Windows SmartScreen 경고** — 설치 파일에 아직 유료 코드 서명 인증서가 없어서, 처음 실행할 때
 > *“Windows의 PC 보호”* 창이 뜰 수 있어요. **추가 정보 → 실행**을 누르면 돼요.
@@ -161,25 +187,73 @@ CLI에 AI 제공자와 API 키를 설정해 주세요. 그 설정에 따라 Skil
 - **어디서든 검색** — <kbd>Ctrl+Alt+K</kbd>(macOS는 <kbd>⌥⌘K</kbd>)로 창을 열고 바로 검색해요. 트레이에 머물면서 새 스킬이 생기면 알려줘요.
 - **한국어·영어** — 운영체제 언어를 따라가고, **일반 › 언어**에서 바꿀 수 있어요.
 
-![데모: GitHub 주소로 스킬을 가져와 모든 에이전트에 한 번에 설치하고, 바뀐 설치본을 비교해 덮어쓴 뒤 7자리 코드로 공유해요](docs/screenshots/demo-ko.gif)
+**데모 — GitHub 주소로 스킬을 가져와 모든 에이전트에 한 번에 설치하고, 바뀐 설치본을 비교해 덮어쓴 뒤 7자리 코드로 공유해요**
 
-| 라이브러리 | 차이 비교 |
-|---|---|
-| ![라이브러리](docs/screenshots/ko/library.png) | ![차이 비교](docs/screenshots/ko/diff.png) |
-| **모든 에이전트에 설치** | **링크·코드로 가져오기** |
-| ![설치](docs/screenshots/ko/skill-install.png) | ![가져오기](docs/screenshots/ko/github-import.png) |
-| **7자리 코드로 공유** | **스킬 편집** |
-| ![공유](docs/screenshots/ko/share.png) | ![편집](docs/screenshots/ko/skill-edit.png) |
-| **테마** | **설치 위치** |
-| ![테마](docs/screenshots/ko/look.png) | ![설치 위치](docs/screenshots/ko/targets.png) |
+<p align="center"><img src="docs/screenshots/demo-ko.gif" width="860" alt="데모: GitHub 주소로 스킬을 가져와 모든 에이전트에 한 번에 설치하고, 바뀐 설치본을 비교해 덮어쓴 뒤 7자리 코드로 공유해요" /></p>
+
+### 화면
+
+**라이브러리 — 검색·태그·즐겨찾기와 모든 스킬의 판정 배지**
+
+<p align="center"><img src="docs/screenshots/ko/library.png" width="860" alt="라이브러리" /></p>
+
+**개요 — 라이브러리와 설치 위치 상태, 할 일 목록**
+
+<p align="center"><img src="docs/screenshots/ko/overview.png" width="860" alt="개요" /></p>
+
+**모든 에이전트에 설치 — 스킬 하나**
+
+<p align="center"><img src="docs/screenshots/ko/skill-install.png" width="860" alt="설치" /></p>
+
+**링크·코드로 가져오기**
+
+<p align="center"><img src="docs/screenshots/ko/github-import.png" width="860" alt="가져오기" /></p>
+
+**7자리 코드로 공유**
+
+<p align="center"><img src="docs/screenshots/ko/share.png" width="860" alt="공유" /></p>
+
+**설치 위치**
+
+<p align="center"><img src="docs/screenshots/ko/targets.png" width="860" alt="설치 위치" /></p>
+
+**테마**
+
+<p align="center"><img src="docs/screenshots/ko/look.png" width="860" alt="테마" /></p>
+
+## 검색·편집·파일
+
+<p align="center"><img src="docs/assets/library-search-edit.gif" width="860" alt="라이브러리에서 검색해 api-docs를 열고, 짧은 설명을 양식에서 다시 써 넣으면 검사 카드가 문제 없음으로 바뀌고, 저장한 뒤 파일 탭에서 함께 들어 있는 스크립트를 열어요" /></p>
+
+- **검색과 필터** — 검색창은 입력하는 대로 이름·설명·태그를 찾아요. 필터 탭으로 *전체*, *설치됨*, *설치 안 됨*, *할 일*, *문제*, *휴지통 (n)*을 고르고, 태그 칩으로 태그별로 걸러요. 이름순·최근 수정순으로 정렬하고, 즐겨찾기는 항상 위에 와요.
+- **양식 또는 원본으로 편집** — 양식에서 `name`, `description`, 마크다운 본문을 고치거나 **원본**으로 바꿔 머리말까지 포함한 `SKILL.md` 전체를 편집해요.
+- **실시간 검사** — 입력하는 동안 **검사** 카드가 규칙을 다시 확인해요. 이름은 소문자·숫자·하이픈(64자까지), description은 무엇을 하고 언제 쓰는지 담아야 하고(20자 미만·1024자 초과면 경고), XML 태그를 쓸 수 없으며, 본문은 비어 있으면 안 돼요. 저장은 한 번에 되고, 자동 동기화가 켜져 있으면 따로 고치지 않은 설치본에도 바로 반영돼요.
+- **파일** — 스킬은 폴더예요. **파일** 탭에 `SKILL.md`와 함께 들어 있는 스크립트·참고 문서·템플릿이 보이고, 텍스트 파일은 편집기로 열거나 **새 파일**로 추가하고, 필요 없는 파일은 휴지통으로 보낼 수 있어요.
+
+**스킬 편집 — 양식, 실시간 검사, 저장**
+
+<p align="center"><img src="docs/screenshots/ko/skill-edit.png" width="860" alt="스킬 편집" /></p>
+
+**함께 들어 있는 파일 — SKILL.md, 스크립트, 참고 문서**
+
+<p align="center"><img src="docs/screenshots/ko/skill-files.png" width="860" alt="파일" /></p>
+
+## 차이 비교와 업데이트
+
+<p align="center"><img src="docs/assets/compare-diff.gif" width="860" alt="개요에 설치본이 바뀐 스킬이 보이고, 비교를 누르면 라이브러리 원본과 설치본의 줄 단위 차이가 열려요. 덮어쓰기로 설치본을 맞추고, 업데이트로 다른 에이전트의 설치본도 최신으로 만들어요" /></p>
+
+- **에이전트별 상태를 한 화면에** — **개요**의 할 일 목록에 *설치본이 바뀜*, *업데이트 있음*, 에이전트에만 있는 스킬(*라이브러리에 없음*)이 각각 어떤 동작으로 해결되는지와 함께 나와요.
+- **고르기 전에 비교** — **비교**를 누르면 라이브러리 원본(빨간 `−`)과 설치본(초록 `+`)을 파일별·줄별로 보여줘요. 한쪽에만 있는 파일도 함께 나와요.
+- **어느 쪽을 고를지** — 같은 화면에서 **설치본 → 라이브러리로 가져오기**를 누르면 고친 설치본이 라이브러리로 들어오고, **라이브러리 → 설치본 덮어쓰기**를 누르면 설치본을 원본으로 바꿔요. 어느 쪽을 골라도 밀려나는 내용은 휴지통에 백업돼요.
+- **업데이트 있음** — 라이브러리가 설치본보다 새로우면 **업데이트**(또는 개요의 **업데이트 n개 모두 적용**)가 새 버전을 밀어 넣고, 자동 동기화가 켜져 있으면 저절로 반영돼요.
+
+**차이 비교 — 라이브러리 원본과 설치본**
+
+<p align="center"><img src="docs/screenshots/ko/diff.png" width="860" alt="차이 비교" /></p>
 
 ## 다중 선택, 드래그 박스 & 휴지통
 
-![스킬 카드 네 개 위로 보라색 선택 박스를 끌어 고르고, "스킬 4개를 휴지통으로 이동할까요?" 확인 창을 거쳐 휴지통으로 옮긴 뒤, 휴지통 (4) 탭에서 한 스킬을 복원해요](docs/assets/library-multi-trash.gif)
-
-| 드래그 박스·체크박스로 카드 고르기 | 휴지통 (n) — 복원·영구 삭제 |
-|---|---|
-| ![스킬 카드 네 장을 고르고 선택 바가 나타난 화면](docs/screenshots/ko/select-bar.png) | ![복원과 영구 삭제가 있는 휴지통 탭의 스킬 목록](docs/screenshots/ko/trash.png) |
+<p align="center"><img src="docs/assets/library-multi-trash.gif" width="860" alt="스킬 카드 네 개 위로 보라색 선택 박스를 끌어 고르고, &quot;스킬 4개를 휴지통으로 이동할까요?&quot; 확인 창을 거쳐 휴지통으로 옮긴 뒤, 휴지통 (4) 탭에서 한 스킬을 복원해요" /></p>
 
 - **박스로 끌어 고르기, 체크박스로 고르기** — 라이브러리 그리드의 빈 곳에서 끌면 박스가 닿는 카드를 모두 골라요(Shift로 추가, Ctrl/⌘로 토글).
   카드의 체크박스를 눌러도 되고, Shift를 누른 채 누르면 범위를 골라요. 선택 중일 때는 카드를 그냥 눌러도 열리지 않고 선택이 토글돼요.
@@ -190,19 +264,31 @@ CLI에 AI 제공자와 API 키를 설정해 주세요. 그 설정에 따라 Skil
   복원할 이름의 스킬이 이미 라이브러리에 있으면 덮어쓰지 않고, 이름을 바꾼 뒤 복원하라고 알려줘요.
 - **라인 이펙트** — 선택된 카드에는 보라색 테두리와 부드러운 링(`#7C6BFF`)이 생기고, 선택 중에는 체크박스가 항상 보여서 무엇이 옮겨질지 한눈에 알 수 있어요.
 
+**드래그 박스·체크박스로 카드 고르기**
+
+<p align="center"><img src="docs/screenshots/ko/select-bar.png" width="860" alt="스킬 카드 네 장을 고르고 선택 바가 나타난 화면" /></p>
+
+**휴지통 (n) — 복원·영구 삭제**
+
+<p align="center"><img src="docs/screenshots/ko/trash.png" width="860" alt="복원과 영구 삭제가 있는 휴지통 탭의 스킬 목록" /></p>
+
 ## 원클릭 동기화 & 스킬 건강
 
-![스킬 하나를 열어 "7곳에 모두 설치"를 누르면 Claude Code, Codex, Gemini CLI, Grok Build, Antigravity, Cursor, Windsurf가 모두 "최신"이 되고, 이어서 스킬 건강 리포트를 확인해요](docs/assets/one-click-sync.gif)
-
-| 7곳에 모두 설치 — 한 번에 | 스킬 건강 리포트 |
-|---|---|
-| ![7곳에 모두 설치한 뒤 모든 설치 위치가 최신이 된 스킬 화면](docs/screenshots/ko/skill-install-all.png) | ![컨텍스트 고정비·발동 횟수·죽은 스킬·description 압축 제안이 보이는 스킬 건강 리포트](docs/screenshots/ko/health.png) |
+<p align="center"><img src="docs/assets/one-click-sync.gif" width="860" alt="스킬 하나를 열어 &quot;7곳에 모두 설치&quot;를 누르면 Claude Code, Codex, Gemini CLI, Grok Build, Antigravity, Cursor, Windsurf가 모두 &quot;최신&quot;이 되고, 이어서 스킬 건강 리포트를 확인해요" /></p>
 
 - **n곳에 모두 설치** — 스킬의 **설치** 탭이 설치 안 됐거나 업데이트가 있는 켜진 설치 위치 수를 세고, 버튼 한 번으로 전부에 설치해요.
   각 행이 **설치 안 됨**에서 **최신**으로 바뀌고, 어느 에이전트에 설치했는지 토스트로 알려줘요.
 - **원본 하나, 여러 에이전트** — 같은 스킬이 Claude Code(`~/.claude/skills`), Codex(`~/.agents/skills`), Gemini CLI, Grok Build, Antigravity, Cursor, Windsurf에 들어가고, 이후 수정은 자동 동기화로 모든 설치본에 퍼져요.
 - **그다음엔 비용 확인** — **스킬 건강** 화면이 설치된 스킬이 매 세션 잡아먹는 컨텍스트 고정비(추정), Claude Code 로그에서 읽은 실제 발동 횟수, 죽은 스킬, 비대한 description을 한눈에 보여줘요.
   값어치가 없는 스킬은 보관하고 언제든 복원할 수 있어요. 자세한 내용은 [스킬 건강 리포트](#스킬-건강-리포트-skill-health-report)에 있어요.
+
+**7곳에 모두 설치 — 한 번에**
+
+<p align="center"><img src="docs/screenshots/ko/skill-install-all.png" width="860" alt="7곳에 모두 설치한 뒤 모든 설치 위치가 최신이 된 스킬 화면" /></p>
+
+**스킬 건강 리포트**
+
+<p align="center"><img src="docs/screenshots/ko/health.png" width="860" alt="컨텍스트 고정비·발동 횟수·죽은 스킬·description 압축 제안이 보이는 스킬 건강 리포트" /></p>
 
 ## 설치 위치
 
@@ -218,11 +304,11 @@ CLI에 AI 제공자와 API 키를 설정해 주세요. 그 설정에 따라 Skil
 | Windsurf | `~/.codeium/windsurf/skills` — `~/.codeium/windsurf`가 있으면 자동으로 켜져요 | `<프로젝트>/.windsurf/skills` |
 | Claude 앱 | ZIP 업로드 (설정 › 기능 › 스킬) | |
 
-경로가 다르면 **설치 위치 › 경로 바꾸기**로 맞추면 돼요. **프로젝트 추가**로 폴더를 고르면 고른 에이전트의 위 경로가 자동으로 붙어요.
+경로가 다르면 **설치 위치 › 경로 바꾸기**로 맞춰 주세요. **프로젝트 추가**를 누르면 프로젝트 폴더를 고르고, 고른 에이전트의 위 경로를 추가해요.
 
 ## 동기화 상태
 
-| 상태 | 뜻 | 할 수 있는 것 |
+| 상태 | 뜻 | 할 수 있는 일 |
 |---|---|---|
 | 최신 | 라이브러리와 같아요 | 제거 |
 | 업데이트 있음 | 라이브러리가 더 새로워요 | 업데이트 (자동 동기화가 켜져 있으면 저절로) |
@@ -317,7 +403,7 @@ src-tauri/src/      앱 뼈대: 명령, 트레이, 창, 단축키, 워커, 자�
 ui/shared/          tokens.css, theme.js, i18n.js + i18n-en.js, util.js, icons.js, logos.js, bridge.js
 ui/dashboard/       대시보드 (개요 · 라이브러리 · 스킬 · 설치 위치 · 스킬 건강 · 테마 · 알림·단축키 · 일반)
 scripts/            mock-api.js, preview.js, demo-gif.js, check-ui.js, make-icons.py, make-logos.js
-docs/assets/        README 데모 GIF (보안 게이트키퍼, 다중 선택·휴지통, 원클릭 동기화)
+docs/assets/        README 데모 GIF (한눈에 보기, 보안 게이트키퍼, 검색·편집, 차이 비교, 다중 선택·휴지통, 원클릭 동기화)
 docs/screenshots/   README 정적 스크린샷 (영어는 루트, 한국어는 ko/)
 ```
 
@@ -345,5 +431,5 @@ MIT
 
 **보안 엔진과 참고**
 
-- [`mcp-firewall`](https://github.com/cheapbutsimilar/mcp-firewall) — 내장 Rust 보안 룰 62개의 원본이에요.
+- [`mcp-firewall`](https://github.com/cheapbutsimilar/mcp-firewall) — 내장 Rust 보안 룰 65개 가운데 62개의 원본이에요(네이티브 검사 엔진으로 옮겨 왔어요).
 - [NVIDIA SkillSpector](https://github.com/NVIDIA/SkillSpector)(Apache 2.0) — 선택형 Deep Scan CLI 연동과 추가 보안 룰 참고에 썼어요.

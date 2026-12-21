@@ -18,6 +18,16 @@
 </div>
 
 
+## 概览
+
+<p align="center"><img src="docs/assets/hero-overview.gif" width="860" alt="完整演示：在资料库中搜索并选择技能后打开；藏有提示注入的 GitHub 导入被 BLOCK 100 拦下；点击安装到全部 7 个位置后所有智能体都变为最新" /></p>
+
+一段从容的核心流程演示 — 每一帧都是真实的面板界面：
+
+1. **资料库** — 搜索、拖拽选择并打开技能 → [搜索、编辑与文件](#搜索编辑与文件)
+2. **安全关卡** — 藏有提示注入和凭据窃取的 GitHub 导入被 **BLOCK 100** 拦下，并显示完整依据报告 → [安全守门人](#安全守门人)
+3. **一键同步** — **安装到全部 7 个位置** 一次装入 Claude Code、Codex、Gemini CLI、Grok Build、Antigravity、Cursor、Windsurf → [一键同步与技能健康](#一键同步与技能健康)
+
 ## 安全守门人
 
 **内置安全守门人（Built-in Security Gatekeeper）— 由 [`mcp-firewall`](https://github.com/cheapbutsimilar/mcp-firewall) 原生 Rust 引擎驱动。**
@@ -25,18 +35,34 @@
 扫描器是把 `mcp-firewall` v0.1.0 移植为 Rust 并编译进应用（`crates/core/src/security`）的版本 — 无需 Node.js、无需外部运行时，也无需额外安装。
 它是不执行任何内容的**零执行（zero-execution）、离线**预检：**6 个引擎 · 65 条规则**（移植自 mcp-firewall 的 62 条规则 + Skills-Library 自有的 3 条规则）会在技能接近智能体之前先检查一遍。
 
-![内置安全守门人 — SAFE 0 的导入直接进入资料库，而藏有提示注入和凭据窃取的技能被 BLOCK 100 拦下并显示完整依据报告](docs/assets/hero-security-gate.gif)
+<p align="center"><img src="docs/assets/hero-security-gate.gif" width="860" alt="内置安全守门人 — SAFE 0 的导入直接进入资料库，而藏有提示注入和凭据窃取的技能被 BLOCK 100 拦下并显示完整依据报告" /></p>
 
 技能是智能体会照做的指令和脚本，所以在它们到达智能体之前，应用会先检查一遍。
 不会执行技能中的任何内容，文件内容也不会离开你的电脑（仅在从 GitHub 导入时向 GitHub API 查询仓库的公开信息）。
 
-| 每张技能卡片上的判定徽章 | 安全扫描报告 — SAFE 0 / 100 |
-|---|---|
-| ![带有 SAFE 0、CAUTION 35 和 BLOCK 100 徽章的资料库卡片](docs/screenshots/security-badges.png) | ![显示引擎标签和规则数量的 SAFE 0 扫描报告](docs/screenshots/security-report-safe.png) |
-| **CAUTION — 带文件、行、规则 ID 和处理建议的发现** | **CAUTION 导入关卡 — 确认后再导入** |
-| ![检出管道执行和可疑外发目标的 CAUTION 35 报告](docs/screenshots/security-report-caution.png) | ![要求确认 CAUTION 技能的导入对话框](docs/screenshots/security-import-caution.png) |
-| **BLOCK 导入关卡 — 拦截并显示依据** | **被拦下的安装关卡 — 必须勾选确认** |
-| ![检出指令覆盖和凭据访问的 BLOCK 100 导入关卡](docs/screenshots/security-import-block.png) | ![带依据和确认复选框的安装关卡](docs/screenshots/security-install-block.png) |
+**每张技能卡片上的判定徽章**
+
+<p align="center"><img src="docs/screenshots/security-badges.png" width="860" alt="带有 SAFE 0、CAUTION 35 和 BLOCK 100 徽章的资料库卡片" /></p>
+
+**安全扫描报告 — SAFE 0 / 100**
+
+<p align="center"><img src="docs/screenshots/security-report-safe.png" width="860" alt="显示引擎标签和规则数量的 SAFE 0 扫描报告" /></p>
+
+**CAUTION — 带文件、行、规则 ID 和处理建议的发现**
+
+<p align="center"><img src="docs/screenshots/security-report-caution.png" width="860" alt="检出管道执行和可疑外发目标的 CAUTION 35 报告" /></p>
+
+**CAUTION 导入关卡 — 确认后再导入**
+
+<p align="center"><img src="docs/screenshots/security-import-caution.png" width="860" alt="要求确认 CAUTION 技能的导入对话框" /></p>
+
+**BLOCK 导入关卡 — 拦截并显示依据**
+
+<p align="center"><img src="docs/screenshots/security-import-block.png" width="860" alt="检出指令覆盖和凭据访问的 BLOCK 100 导入关卡" /></p>
+
+**被拦下的安装关卡 — 必须勾选确认**
+
+<p align="center"><img src="docs/screenshots/security-install-block.png" width="860" alt="带依据和确认复选框的安装关卡" /></p>
 
 ### 可选的第二阶段 — NVIDIA SkillSpector 深度扫描
 
@@ -48,9 +74,9 @@ uv tool install --python 3.13 skillspector
 
 请在 CLI 中配置 AI 提供商和 API 密钥。根据该配置，SkillSpector 可能会把技能内容发送到外部 AI 服务。其结果（0–100 风险分、严重程度、发现列表）显示在内置报告上方，作为**独立结果**，不会改变内置的 SAFE / CAUTION / BLOCK 判定或徽章分数。扫描超过 30 秒会被中止。
 
-| 与内置判定分开显示的深度扫描（SkillSpector）结果 |
-|---|
-| ![在内置 mcp-firewall CAUTION 35 报告上方单独显示 SkillSpector 深度扫描结果（风险分 77/100、高、1 条发现）的安全扫描界面](docs/screenshots/skillspector-deep-scan.png) |
+**与内置判定分开显示的深度扫描（SkillSpector）结果**
+
+<p align="center"><img src="docs/screenshots/skillspector-deep-scan.png" width="860" alt="在内置 mcp-firewall CAUTION 35 报告上方单独显示 SkillSpector 深度扫描结果（风险分 77/100、高、1 条发现）的安全扫描界面" /></p>
 
 ### 六个检测引擎，65 条规则
 
@@ -112,9 +138,9 @@ uv tool install --python 3.13 skillspector
 
 发现新版本时，应用会在安装前显示更新说明。点 **Update now** 即安装并重启，点 **Later** 则不安装并关闭提示。以前的版本可以在 **General › Patch Notes** 中按时间倒序查看（来自 GitHub Releases）。
 
-| General › Patch Notes — 以前版本的更新说明 |
-|---|
-| ![展开 v0.1.42 的更新说明、下方折叠 v0.1.41 的 Patch Notes 对话框](docs/screenshots/patch-notes.png) |
+**General › Patch Notes — 以前版本的更新说明**
+
+<p align="center"><img src="docs/screenshots/patch-notes.png" width="860" alt="展开 v0.1.42 的更新说明、下方折叠 v0.1.41 的 Patch Notes 对话框" /></p>
 
 > **关于 Windows SmartScreen 警告** — 安装程序暂未使用付费代码签名证书，首次运行时 Windows 可能提示
 > “Windows 已保护你的电脑”。点击 **更多信息 → 仍要运行** 即可。
@@ -158,25 +184,73 @@ uv tool install --python 3.13 skillspector
 - **随处搜索** — 按 <kbd>Ctrl+Alt+K</kbd>（macOS 上为 <kbd>⌥⌘K</kbd>）打开窗口并直接搜索。应用常驻托盘，发现新技能时会通知你。
 - **英语与韩语界面** — 跟随系统语言，也可在 **General › Language** 中切换。
 
-![演示：从 GitHub 地址导入技能，一键安装到所有智能体，比较被修改的副本并覆盖，再用 7 位代码分享](docs/screenshots/demo.gif)
+**演示 — 从 GitHub 地址导入技能，一键安装到所有智能体，比较被修改的副本并覆盖，再用 7 位代码分享**
 
-| 资料库 | 差异比较 |
-|---|---|
-| ![资料库](docs/screenshots/library.png) | ![差异](docs/screenshots/diff.png) |
-| **安装到所有智能体** | **从链接或代码导入** |
-| ![安装](docs/screenshots/skill-install.png) | ![导入](docs/screenshots/github-import.png) |
-| **用 7 位代码分享** | **编辑技能** |
-| ![分享](docs/screenshots/share.png) | ![编辑](docs/screenshots/skill-edit.png) |
-| **主题** | **安装位置** |
-| ![主题](docs/screenshots/look.png) | ![安装位置](docs/screenshots/targets.png) |
+<p align="center"><img src="docs/screenshots/demo.gif" width="860" alt="演示：从 GitHub 地址导入技能，一键安装到所有智能体，比较被修改的副本并覆盖，再用 7 位代码分享" /></p>
+
+### 画面
+
+**资料库 — 搜索、标签、收藏与每张技能卡片的判定徽章**
+
+<p align="center"><img src="docs/screenshots/library.png" width="860" alt="资料库" /></p>
+
+**概览 — 资料库与安装位置状态、待办列表**
+
+<p align="center"><img src="docs/screenshots/overview.png" width="860" alt="概览" /></p>
+
+**安装到所有智能体 — 单个技能**
+
+<p align="center"><img src="docs/screenshots/skill-install.png" width="860" alt="安装" /></p>
+
+**从链接或代码导入**
+
+<p align="center"><img src="docs/screenshots/github-import.png" width="860" alt="导入" /></p>
+
+**用 7 位代码分享**
+
+<p align="center"><img src="docs/screenshots/share.png" width="860" alt="分享" /></p>
+
+**安装位置**
+
+<p align="center"><img src="docs/screenshots/targets.png" width="860" alt="安装位置" /></p>
+
+**主题**
+
+<p align="center"><img src="docs/screenshots/look.png" width="860" alt="主题" /></p>
+
+## 搜索、编辑与文件
+
+<p align="center"><img src="docs/assets/library-search-edit.gif" width="860" alt="在资料库搜索并打开 api-docs，在表单里重写简短的描述，检查卡片立即变为没有问题；保存后在文件标签页打开随附的脚本" /></p>
+
+- **搜索与筛选** — 搜索框随输入匹配名称、描述和标签；筛选标签可切换 *全部*、*已安装*、*未安装*、*待办*、*问题*、*回收站 (n)*，标签芯片按标签筛选。可按名称或最近修改排序，收藏始终排在最前。
+- **表单或原文编辑** — 在表单中修改 `name`、`description` 和 Markdown 正文，或切换到 **原文** 编辑包含 frontmatter 的完整 `SKILL.md`。
+- **实时检查** — 输入时 **检查** 卡片会重新校验规则：名称只含小写字母、数字和连字符（最多 64 字符）；description 要说明做什么、何时使用（少于 20 或超过 1024 字符会警告）；不能含 XML 标签；正文不能为空。保存只需一次点击，开启自动同步后修改会立即同步到所有未被单独修改的已安装副本。
+- **文件** — 技能就是一个文件夹。**文件** 标签页列出 `SKILL.md` 以及随附的脚本、参考文档和模板；文本文件可在编辑器中打开、用 **新建文件** 添加，或移到回收站。
+
+**编辑技能 — 表单、实时检查、保存**
+
+<p align="center"><img src="docs/screenshots/skill-edit.png" width="860" alt="编辑" /></p>
+
+**随附文件 — SKILL.md、脚本与参考文档**
+
+<p align="center"><img src="docs/screenshots/skill-files.png" width="860" alt="文件" /></p>
+
+## 差异比较与更新
+
+<p align="center"><img src="docs/assets/compare-diff.gif" width="860" alt="概览列出已在原处修改的副本；打开比较后逐行显示资料库原件与已安装副本的差异，覆盖替换副本，再用更新把另一个智能体补到最新" /></p>
+
+- **一个列表看清每个智能体** — **概览** 的待办列表列出“已在原处修改”“有可用更新”和只存在于某个智能体的技能（“不在资料库”），并附带解决它的操作。
+- **先比较再决定** — **比较** 按文件、按行显示资料库原件（红色 `−`）与已安装副本（绿色 `+`）的差异，也包括只存在于一侧的文件。
+- **选择保留哪一侧** — 在同一界面点 **已安装 → 导入到资料库** 会把被修改的副本拉进资料库，点 **资料库 → 覆盖已安装** 会用原件替换已安装副本。无论选哪边，被挤掉的内容都会备份到回收站。
+- **有可用更新** — 资料库比已安装副本新时，**更新**（或概览的 **应用全部 n 个更新**）会推送新版本；开启自动同步时会自动完成。
+
+**差异比较 — 资料库原件与已安装副本**
+
+<p align="center"><img src="docs/screenshots/diff.png" width="860" alt="差异比较" /></p>
 
 ## 多选、拖拽框与回收站
 
-![在四张技能卡片上拖出紫色选择框，经过“将 4 个技能移到回收站？”确认对话框后移入回收站，再在回收站 (4) 标签页中恢复其中一个技能](docs/assets/library-multi-trash.gif)
-
-| 用拖拽框或复选框选择卡片 | 回收站 (n) — 恢复或永久删除 |
-|---|---|
-| ![选中四张技能卡片并显示选择栏](docs/screenshots/select-bar.png) | ![回收站标签页列出被删除的技能与恢复、永久删除操作](docs/screenshots/trash.png) |
+<p align="center"><img src="docs/assets/library-multi-trash.gif" width="860" alt="在四张技能卡片上拖出紫色选择框，经过“将 4 个技能移到回收站？”确认对话框后移入回收站，再在回收站 (4) 标签页中恢复其中一个技能" /></p>
 
 - **拖框选择或勾选** — 在资料库网格的空白处拖动，选择框碰到的卡片都会被选中（Shift 追加，Ctrl/⌘ 切换）。
   也可以勾选卡片上的复选框，或按住 Shift 点击选择范围。选择进行中时，普通点击卡片不会打开它，而是切换选中状态。
@@ -187,18 +261,30 @@ uv tool install --python 3.13 skillspector
   如果资料库中已有同名技能，恢复不会覆盖，而是提示你先改名再恢复。
 - **线条效果** — 被选中的卡片会显示紫色边框和柔和光环（`#7C6BFF`），选择期间复选框始终可见，能一眼看清将要移动哪些技能。
 
+**用拖拽框或复选框选择卡片**
+
+<p align="center"><img src="docs/screenshots/select-bar.png" width="860" alt="选中四张技能卡片并显示选择栏" /></p>
+
+**回收站 (n) — 恢复或永久删除**
+
+<p align="center"><img src="docs/screenshots/trash.png" width="860" alt="回收站标签页列出被删除的技能与恢复、永久删除操作" /></p>
+
 ## 一键同步与技能健康
 
-![打开一个技能，点击“安装到全部 7 个位置”，Claude Code、Codex、Gemini CLI、Grok Build、Antigravity、Cursor、Windsurf 全部变为“最新”，随后查看技能健康报告](docs/assets/one-click-sync.gif)
-
-| 一键安装到全部 7 个位置 | 技能健康报告 |
-|---|---|
-| ![点击“安装到全部 7 个位置”后所有安装位置都变为最新的技能页面](docs/screenshots/skill-install-all.png) | ![显示上下文固定成本、调用次数、闲置技能和描述精简建议的技能健康报告](docs/screenshots/health.png) |
+<p align="center"><img src="docs/assets/one-click-sync.gif" width="860" alt="打开一个技能，点击“安装到全部 7 个位置”，Claude Code、Codex、Gemini CLI、Grok Build、Antigravity、Cursor、Windsurf 全部变为“最新”，随后查看技能健康报告" /></p>
 
 - **安装到全部 n 个位置** — 技能的 **安装** 标签页会统计已启用但未安装或有更新的位置数量，一键装到所有位置。
   每一行从 **未安装** 变为 **最新**，并用提示条告知安装到了哪些智能体。
 - **一个原件，多个智能体** — 同一个技能进入 Claude Code（`~/.claude/skills`）、Codex（`~/.agents/skills`）、Gemini CLI、Grok Build、Antigravity、Cursor、Windsurf，之后的修改通过自动同步传到每份副本。
 - **再看它的成本** — **技能健康** 页面汇总已安装技能每次会话占用的固定上下文成本（估算）、从 Claude Code 日志读取的真实触发次数、死技能和臃肿的 description；没有价值的技能可以归档，还能随时恢复。详情见[技能健康报告](#技能健康报告-skill-health-report)。
+
+**一键安装到全部 7 个位置**
+
+<p align="center"><img src="docs/screenshots/skill-install-all.png" width="860" alt="点击“安装到全部 7 个位置”后所有安装位置都变为最新的技能页面" /></p>
+
+**技能健康报告**
+
+<p align="center"><img src="docs/screenshots/health.png" width="860" alt="显示上下文固定成本、调用次数、闲置技能和描述精简建议的技能健康报告" /></p>
 
 ## 安装位置
 
@@ -206,15 +292,25 @@ uv tool install --python 3.13 skillspector
 |---|---|---|
 | Claude Code | `~/.claude/skills` | `<project>/.claude/skills` |
 | Codex | `~/.agents/skills` | `<project>/.agents/skills` |
-| Codex（旧位置） | `$CODEX_HOME/skills`（默认 `~/.codex/skills`） | |
-| Gemini CLI | `~/.gemini/skills` | `<project>/.gemini/skills` |
-| Grok Build | `~/.grok/skills` | `<project>/.grok/skills` |
-| Antigravity | `~/.gemini/antigravity/skills` | `<project>/.agent/skills` |
-| Cursor | `~/.cursor/skills` | `<project>/.cursor/skills` |
-| Windsurf | `~/.codeium/windsurf/skills` | `<project>/.windsurf/skills` |
+| Codex（旧位置） | `$CODEX_HOME/skills`（默认 `~/.codex/skills`）— 文件夹存在时首次启动自动启用 | |
+| Gemini CLI | `~/.gemini/skills` — 存在 `~/.gemini` 时自动启用 | `<project>/.gemini/skills` |
+| Grok Build | `~/.grok/skills` — 存在 `~/.grok` 时自动启用 | `<project>/.grok/skills` |
+| Antigravity | `~/.gemini/antigravity/skills` — 存在 `~/.gemini/antigravity` 时自动启用 | `<project>/.agent/skills` |
+| Cursor | `~/.cursor/skills` — 存在 `~/.cursor` 时自动启用 | `<project>/.cursor/skills` |
+| Windsurf | `~/.codeium/windsurf/skills` — 存在 `~/.codeium/windsurf` 时自动启用 | `<project>/.windsurf/skills` |
 | Claude 应用 | 上传 ZIP（设置 › 功能 › 技能） | |
 
-首次启动时，若检测到对应智能体的配置文件夹，会自动启用该位置。路径不同时，可在应用的 **Locations › Change path** 中调整。
+路径不同时，可在 **Locations › Change path** 中调整。**Add project** 让你选择项目文件夹，并为所选的智能体添加上面的路径。
+
+## 同步状态
+
+| 状态 | 含义 | 可以做什么 |
+|---|---|---|
+| 最新 | 与资料库相同 | 移除 |
+| 有可用更新 | 资料库更新 | 更新（开启自动同步时自动完成） |
+| 已在原处修改 | 有人在安装位置编辑了副本 | 比较 · 导入（已安装 → 资料库） · 覆盖 |
+| 双方都已修改 | 两边都被编辑过 | 比较 · 导入 · 覆盖（被替换的一侧会备份到回收站） |
+| 同名但不同的技能 | 不是本应用安装的，只是名称相同 | 比较 · 导入 · 覆盖 |
 
 ## 技能健康报告 (Skill Health Report)
 
@@ -262,10 +358,53 @@ npm test               # cargo test --workspace
 ```
 
 ```bash
-npm run lint           # clippy + UI 检查
+npm run lint           # clippy + UI 检查 (JS 语法、禁止内联 <style>、每个 t('…') 都有英文翻译)
 ```
 
-更多结构说明与发布流程请参阅 [英文 README](README.md) 和 [docs/RELEASE.md](docs/RELEASE.md)。
+```bash
+npm run screenshots    # docs/screenshots/*.png (英文)、docs/screenshots/ko/*.png (韩文)
+```
+
+```bash
+npm run demo           # docs/screenshots/demo.gif · demo-ko.gif (25fps，需要 ffmpeg，有 gifsicle 时更小)
+```
+
+```bash
+npm run build          # 构建当前系统的本地安装程序
+```
+
+```bash
+npm run build:mac      # 在 Mac 上构建通用 .app + .dmg (rustup target add aarch64-apple-darwin x86_64-apple-darwin)
+```
+
+UI 工作可在浏览器预览中完成，无需 Tauri：`scripts/mock-api.js` 提供与真实应用同形状的模拟 bridge。
+在预览地址后追加 `?lang=en|ko`、`?mode=light`、`?preset=forest`、`?empty=1`、`?welcome=1`、`?update=1` 或 `?importsec=caution|block` 即可查看其他状态。
+
+### 翻译
+
+界面文字用 `t('韩语原文')` 编写，英文放在 [`ui/shared/i18n-en.js`](ui/shared/i18n-en.js) 中；
+Rust 发出的消息用 `tr!("한국어", "English")`。缺少英文翻译时 `npm run lint` 会失败。
+
+## 项目结构
+
+```
+crates/core/        纯逻辑 + 单元测试 (SKILL.md 解析与检查、资料库、安装与同步、设置、ZIP、
+                    从 GitHub 导入、差异比较、技能健康报告、安全扫描 (mcp-firewall 移植)、多语言消息)
+crates/devserver/   浏览器预览服务器
+src-tauri/src/      应用外壳：命令、托盘、窗口、快捷键、工作线程、自动更新、GitHub 下载、安全关卡
+ui/shared/          tokens.css, theme.js, i18n.js + i18n-en.js, util.js, icons.js, logos.js, bridge.js
+ui/dashboard/       面板 (概览 · 资料库 · 技能 · 安装位置 · 技能健康 · 主题 · 通知与快捷键 · 通用)
+scripts/            mock-api.js, preview.js, demo-gif.js, check-ui.js, make-icons.py, make-logos.js
+docs/assets/        README 演示 GIF (概览、安全守门人、搜索与编辑、差异比较、多选与回收站、一键同步)
+docs/screenshots/   README 静态截图 (英文在根目录，韩文在 ko/)
+```
+
+设置保存在应用数据文件夹（Windows `%APPDATA%\com.cheapbutsimilar.skillslibrary\settings.json`，
+macOS `~/Library/Application Support/com.cheapbutsimilar.skillslibrary/settings.json`），
+安装记录保存在同文件夹的 `installs.json` 中，均以原子方式写入。资料库默认位于同目录下的 `library`，
+可在 **General › Library folder** 中改为 Git 或云盘文件夹。
+
+更多结构说明与发布流程请参阅 [英文 README](README.md)、[docs/RELEASE.md](docs/RELEASE.md) 和 [docs/HANDOFF.md](docs/HANDOFF.md)。
 
 ## 许可证
 
@@ -283,5 +422,5 @@ MIT
 
 **安全引擎与参考**
 
-- [`mcp-firewall`](https://github.com/cheapbutsimilar/mcp-firewall) — 内置 62 条 Rust 安全规则的原始来源。
+- [`mcp-firewall`](https://github.com/cheapbutsimilar/mcp-firewall) — 内置 65 条 Rust 安全规则中有 62 条的原始来源（作为原生扫描引擎移植进来）。
 - [NVIDIA SkillSpector](https://github.com/NVIDIA/SkillSpector)（Apache 2.0）— 可选的 Deep Scan CLI 集成与额外安全规则的参考。
