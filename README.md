@@ -6,7 +6,7 @@
 
 [![Built-in Security Gatekeeper — mcp-firewall · native Rust engine](https://img.shields.io/badge/Built--in%20Security%20Gatekeeper-mcp--firewall%20%C2%B7%20native%20Rust%20engine-7C6BFF?style=for-the-badge&labelColor=18181B)](#security-gatekeeper)
 
-[![6 engines — 62 rules](https://img.shields.io/badge/6%20engines-62%20rules-10B981?style=for-the-badge&labelColor=18181B)](#security-gatekeeper)
+[![6 engines — 65 rules](https://img.shields.io/badge/6%20engines-65%20rules-10B981?style=for-the-badge&labelColor=18181B)](#security-gatekeeper)
 [![zero-execution — offline · no Node.js](https://img.shields.io/badge/zero--execution-offline%20%C2%B7%20no%20Node.js-7C6BFF?style=for-the-badge&labelColor=18181B)](#security-gatekeeper)
 [![verdicts — SAFE 0–9 · CAUTION 10–49 · BLOCK 50–100](https://img.shields.io/badge/verdicts-SAFE%200%E2%80%939%20%C2%B7%20CAUTION%2010%E2%80%9349%20%C2%B7%20BLOCK%2050%E2%80%93100-FF453A?style=for-the-badge&labelColor=18181B)](#security-gatekeeper)
 
@@ -23,7 +23,7 @@ Keep the originals in a library, install them wherever you need them, and every 
 **Built-in Security Gatekeeper — powered by [`mcp-firewall`](https://github.com/cheapbutsimilar/mcp-firewall), native Rust engine.**
 
 The scanner is a Rust port of `mcp-firewall` v0.1.0 compiled straight into the app (`crates/core/src/security`) — no Node.js, no external runtime, nothing extra to install.
-It is a **zero-execution, offline** pre-flight check: **6 engines · 62 rules** inspect every skill before it gets near an agent.
+It is a **zero-execution, offline** pre-flight check: **6 engines · 65 rules** (62 ported from mcp-firewall plus 3 Skills-Library rules) inspect every skill before it gets near an agent.
 
 ![Built-in security gatekeeper — a SAFE 0 import goes straight in, while a skill hiding a prompt injection and credential theft is held back as BLOCK 100 with the full evidence report](docs/assets/hero-security-gate.gif)
 
@@ -38,17 +38,37 @@ Nothing in the skill is executed, and no file content leaves your computer (a Gi
 | **BLOCK import gate — held back with evidence** | **Blocked install gate — explicit checkbox required** |
 | ![BLOCK 100 import gate with instruction override and credential access findings](docs/screenshots/security-import-block.png) | ![Blocked install gate with evidence and confirmation checkbox](docs/screenshots/security-install-block.png) |
 
-### Six engines, 62 rules
+### Optional second stage — Deep Scan with SkillSpector
+
+Next to the built-in Rust scan, the security report and skill page can run an optional second, AI-assisted scan with the external [NVIDIA SkillSpector](https://github.com/NVIDIA/SkillSpector) CLI. Nothing is bundled and nothing runs unless you ask for it: when `skillspector` is on your PATH (or in `~/.local/bin`), the app shows **Deep Scan (SkillSpector)**; when it is not found, the button copies the install command instead.
+
+```bash
+uv tool install --python 3.13 skillspector
+```
+
+Configure the CLI's AI provider and API key in its own settings. Depending on that configuration, SkillSpector may send skill content to an external AI service. Its result — risk score out of 100, severity and findings — is shown above the built-in report as a **separate** result; it never changes the built-in SAFE / CAUTION / BLOCK verdict or scan badge. A scan that runs longer than 30 seconds is stopped.
+
+| Deep Scan (SkillSpector) result — shown beside, not mixed into, the built-in verdict |
+|---|
+| ![Security scan with a SkillSpector Deep Scan result (risk score 77/100, High, one finding) above the built-in mcp-firewall CAUTION 35 report](docs/screenshots/skillspector-deep-scan.png) |
+
+### Six engines, 65 rules
 
 | Engine | Rules | What it looks for |
 |---|---:|---|
-| Prompt injection & hidden instructions | 11 | Instruction overrides, fake system prompts, concealment and credential-access instructions, and text hidden in comments, markup, invisible or bidirectional characters |
+| Prompt injection & hidden instructions | 12 | Instruction overrides, fake system prompts, concealment and credential-access instructions, text hidden in comments, markup, invisible or bidirectional characters, and MCP tool poisoning (`PI-012`) |
 | Obfuscation | 10 | Dynamic code execution, encoded or decoded payloads, embedded executables and code hidden behind escapes or whitespace |
-| Install hooks & supply chain | 13 | npm install hooks, `setup.py` install-time code, pipe-to-shell downloads, dangerous CI workflows, typosquatting and dependencies from outside the registry |
+| Install hooks & supply chain | 14 | npm install hooks, `setup.py` install-time code, pipe-to-shell downloads, dangerous CI workflows, typosquatting, dependencies from outside the registry and dependency source redirection (`SC-014`) |
 | Exfiltration | 4 | Credential stores, suspicious egress destinations (webhooks, tunnels, paste sites, raw IPs) and credential-to-egress chains |
-| Shell execution & sandbox escape | 10 | Process execution, broad filesystem access, destructive commands, persistence, reverse shells and sandbox escape |
+| Shell execution & sandbox escape | 11 | Process execution, broad filesystem access, destructive commands, persistence, reverse shells, sandbox escape and excessive permissions (`SE-011`) |
 | Trust signals | 14 | Repository age, stars, commit history, license, forks and npm/PyPI reputation — GitHub and registry metadata only; skipped for local files |
-| **Total** | **62** | |
+| **Total** | **65** | |
+
+The 62 upstream rules are ported from `mcp-firewall` v0.1.0; the 3 Skills-Library rules are:
+
+- `PI-012` **MCP tool poisoning** (High) — hidden directives in tool descriptions that could steer the agent before a call.
+- `SC-014` **Dependency source redirection** (Medium) — package registry overrides (`--index-url`, `--registry`) and direct Git dependencies.
+- `SE-011` **Excessive permissions** (Medium) — requests for admin/root privileges or broad access to the home or root directory.
 
 ### Verdicts and scoring
 
@@ -89,8 +109,16 @@ are not held back; they are scanned right afterwards and get a badge. A static s
 | Windows | `…_x64-setup.exe` | Run the installer |
 | macOS | `…_universal.dmg` | Open it and drag **Skills Library** into **Applications** |
 
-Once installed, the app keeps itself up to date on both platforms. Installers are built by the public
+The app checks for updates automatically and asks before installing. Installers are built by the public
 [release workflow](.github/workflows/release.yml) and every auto-update is verified with the app's update signature.
+
+### Patch notes and update prompts
+
+When a new version is available, the app shows its release notes before anything is installed — press **Update now** to install and restart, or **Later** to keep working without installing. Earlier releases stay readable under **General › Patch Notes** (fetched from GitHub Releases).
+
+| Patch Notes — earlier releases from General settings |
+|---|
+| ![Patch Notes dialog listing v0.1.42 with its release notes and v0.1.41 collapsed below](docs/screenshots/patch-notes.png) |
 
 > **Windows SmartScreen warning** — the installer is not signed with a paid code-signing certificate yet, so Windows may show
 > *“Windows protected your PC”* the first time. Click **More info → Run anyway**.
@@ -118,7 +146,8 @@ Once installed, the app keeps itself up to date on both platforms. Installers ar
   Every folder with a `SKILL.md` is downloaded, validated and added to the library. Folders, ZIP and `.skill` files work too, and so does a single `.md` file (missing frontmatter is filled in from the file name and first paragraph) —
   even by drag and drop. On first launch, skills that are already installed are copied into the library (originals untouched).
 - **Security Gatekeeper before import and install** — every skill is statically scanned by a **built-in Rust port of [mcp-firewall](https://github.com/cheapbutsimilar/mcp-firewall)**
-  (6 engines · 62 rules, zero-execution, offline, no Node.js needed) and rated **SAFE / CAUTION / BLOCK** with a 0–100 risk score. See [Security Gatekeeper](#security-gatekeeper).
+  (6 engines · 65 rules, zero-execution, offline, no Node.js needed) and rated **SAFE / CAUTION / BLOCK** with a 0–100 risk score. If NVIDIA's `skillspector` CLI is installed, **Deep Scan (SkillSpector)** runs a second, AI-assisted scan on request and shows its report separately. See [Security Gatekeeper](#security-gatekeeper).
+- **Patch notes before updates** — the app checks for updates and shows the release notes with **Update now** / **Later** before installing; earlier releases are under **General › Patch Notes**. See [Patch notes and update prompts](#patch-notes-and-update-prompts).
 - **Multi-select and bulk delete** — tick a card's checkbox or drag a selection box across the grid (Shift adds, Ctrl/⌘ toggles), then delete the whole batch behind a confirmation dialog. See [Multi-select, drag box & Trash](#multi-select-drag-box--trash).
 - **Trash with one-click restore** — anything deleted moves to the **Trash (n)** tab, where each skill can be restored with one click or deleted permanently. Installed copies and symlinks are kept by default. See [Multi-select, drag box & Trash](#multi-select-drag-box--trash).
 - **Share with a code** — pick some skills or the whole library and press **Share**: you get a 7-character code like `AB3K9MZ`

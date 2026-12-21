@@ -6,7 +6,7 @@
 
 [![Built-in Security Gatekeeper — mcp-firewall · native Rust engine](https://img.shields.io/badge/Built--in%20Security%20Gatekeeper-mcp--firewall%20%C2%B7%20native%20Rust%20engine-7C6BFF?style=for-the-badge&labelColor=18181B)](#보안-게이트키퍼)
 
-[![엔진 6개 — 룰 62개](https://img.shields.io/badge/%EC%97%94%EC%A7%84%206%EA%B0%9C-%EB%A3%B0%2062%EA%B0%9C-10B981?style=for-the-badge&labelColor=18181B)](#보안-게이트키퍼)
+[![엔진 6개 — 룰 65개](https://img.shields.io/badge/%EC%97%94%EC%A7%84%206%EA%B0%9C-%EB%A3%B0%2065%EA%B0%9C-10B981?style=for-the-badge&labelColor=18181B)](#보안-게이트키퍼)
 [![제로 실행 — 오프라인 · Node.js 불필요](https://img.shields.io/badge/%EC%A0%9C%EB%A1%9C%20%EC%8B%A4%ED%96%89-%EC%98%A4%ED%94%84%EB%9D%BC%EC%9D%B8%20%C2%B7%20Node.js%20%EB%B6%88%ED%95%84%EC%9A%94-7C6BFF?style=for-the-badge&labelColor=18181B)](#보안-게이트키퍼)
 [![판정 — SAFE 0–9 · CAUTION 10–49 · BLOCK 50–100](https://img.shields.io/badge/%ED%8C%90%EC%A0%95-SAFE%200%E2%80%939%20%C2%B7%20CAUTION%2010%E2%80%9349%20%C2%B7%20BLOCK%2050%E2%80%93100-FF453A?style=for-the-badge&labelColor=18181B)](#보안-게이트키퍼)
 
@@ -23,7 +23,7 @@ Claude · Claude Code · Codex · Gemini CLI · Grok Build · Antigravity · Cur
 **내장 보안 게이트키퍼(Built-in Security Gatekeeper) — [`mcp-firewall`](https://github.com/cheapbutsimilar/mcp-firewall) 네이티브 Rust 엔진.**
 
 검사 엔진은 `mcp-firewall` v0.1.0을 Rust로 옮겨 앱 안(`crates/core/src/security`)에 그대로 넣었어요. Node.js도, 따로 설치할 것도 없어요.
-스킬 안의 어떤 것도 실행하지 않는 **제로 실행(zero-execution)·오프라인** 사전 검사로, **엔진 6개 · 룰 62개**가 스킬이 에이전트에 닿기 전에 먼저 봐요.
+스킬 안의 어떤 것도 실행하지 않는 **제로 실행(zero-execution)·오프라인** 사전 검사로, **엔진 6개 · 룰 65개**(mcp-firewall에서 옮긴 62개 + Skills-Library 자체 룰 3개)가 스킬이 에이전트에 닿기 전에 먼저 봐요.
 
 ![내장 보안 게이트키퍼 — SAFE 0으로 통과한 가져오기는 바로 들어가고, 프롬프트 인젝션과 자격 증명 유출을 숨긴 스킬은 BLOCK 100으로 막혀 전체 근거 리포트를 보여 줘요](docs/assets/hero-security-gate.gif)
 
@@ -38,17 +38,37 @@ Claude · Claude Code · Codex · Gemini CLI · Grok Build · Antigravity · Cur
 | **BLOCK 가져오기 게이트 — 근거와 함께 막힘** | **막힌 설치 게이트 — 체크박스로 한 번 더 확인** |
 | ![지침 무시와 자격 증명 접근 탐지가 나온 BLOCK 100 가져오기 게이트](docs/screenshots/ko/security-import-block.png) | ![근거와 확인 체크박스가 있는 차단 설치 게이트](docs/screenshots/ko/security-install-block.png) |
 
-### 탐지 엔진 6개, 룰 62개
+### 선택형 2차 검사 — NVIDIA SkillSpector Deep Scan
+
+내장 Rust 검사와는 별개로, 외부 [NVIDIA SkillSpector](https://github.com/NVIDIA/SkillSpector) CLI가 설치되어 있으면 보안 리포트와 스킬 화면에 **심층 검사 (SkillSpector)** 버튼이 나타나요. 앱에 함께 들어 있지 않고, 누를 때만 실행돼요. CLI가 없으면 버튼이 설치 명령을 복사해 줘요.
+
+```bash
+uv tool install --python 3.13 skillspector
+```
+
+CLI에 AI 제공자와 API 키를 설정해 주세요. 그 설정에 따라 SkillSpector가 스킬 내용을 외부 AI 서비스로 보낼 수 있어요. 결과(위험 점수 0~100, 심각도, 탐지 목록)는 내장 리포트 위에 **별도의 결과**로 표시되고, 내장 판정(SAFE / CAUTION / BLOCK)이나 배지 점수는 바꾸지 않아요. 30초를 넘기면 검사를 중단해요.
+
+| 내장 판정과 따로 표시되는 심층 검사(SkillSpector) 결과 |
+|---|
+| ![내장 mcp-firewall CAUTION 35 리포트 위에 SkillSpector 심층 검사 결과(위험 점수 77/100, 높음, 탐지 1건)가 따로 표시된 보안 검사 화면](docs/screenshots/ko/skillspector-deep-scan.png) |
+
+### 탐지 엔진 6개, 룰 65개
 
 | 엔진 | 룰 | 무엇을 찾나요 |
 |---|---:|---|
-| 프롬프트 인젝션·숨긴 지시 | 11 | 지침 무시, 가짜 시스템 프롬프트, 사용자에게 숨기라는 지시, 자격 증명 접근 지시, 주석·마크업·보이지 않는 문자·양방향 문자로 숨긴 글 |
+| 프롬프트 인젝션·숨긴 지시 | 12 | 지침 무시, 가짜 시스템 프롬프트, 사용자에게 숨기라는 지시, 자격 증명 접근 지시, 주석·마크업·보이지 않는 문자·양방향 문자로 숨긴 글, MCP 도구 설명 오염(`PI-012`) |
 | 난독화 | 10 | 동적 코드 실행, 인코딩했다가 푼 페이로드, 들어 있는 실행 파일, 이스케이프·공백 뒤에 숨긴 코드 |
-| 설치 훅·공급망 | 13 | npm 설치 훅, `setup.py` 설치 시 코드 실행, 받아서 바로 셸로 넘기는 명령, 위험한 CI 워크플로, 타이포스쿼팅, 레지스트리 밖 의존성 |
+| 설치 훅·공급망 | 14 | npm 설치 훅, `setup.py` 설치 시 코드 실행, 받아서 바로 셸로 넘기는 명령, 위험한 CI 워크플로, 타이포스쿼팅, 레지스트리 밖 의존성, 의존성 소스 리디렉션(`SC-014`) |
 | 정보 유출 | 4 | 자격 증명 저장소, 수상한 전송 목적지(웹훅·터널·붙여넣기 사이트·공인 IP), 자격 증명 → 전송 사슬 |
-| 셸 실행·격리 우회 | 10 | 프로세스 실행, 넓은 파일 접근, 파괴적인 명령, 지속성, 리버스 셸, 권한 상승·격리 우회 |
+| 셸 실행·격리 우회 | 11 | 프로세스 실행, 넓은 파일 접근, 파괴적인 명령, 지속성, 리버스 셸, 권한 상승·격리 우회, 과도한 권한 요구(`SE-011`) |
 | 신뢰 신호 | 14 | 저장소 나이, 스타, 커밋 기록, 라이선스, 포크, npm/PyPI 평판 — GitHub·레지스트리 정보가 있을 때만 보고, 내 컴퓨터 파일이면 건너뜀 |
-| **합계** | **62** | |
+| **합계** | **65** | |
+
+62개 룰은 `mcp-firewall` v0.1.0에서 그대로 옮겼고, Skills-Library 자체 룰 3개는 이래요.
+
+- `PI-012` **MCP 도구 설명 오염**(높음) — 도구 설명에 숨은 지시로 호출 전에 에이전트를 몰래 조작해요.
+- `SC-014` **의존성 소스 리디렉션**(중간) — 패키지 레지스트리 우회(`--index-url`, `--registry`)와 Git 직접 의존성이에요.
+- `SE-011` **과도한 권한 요구**(중간) — 관리자(root) 권한이나 홈·루트 디렉터리 전체 접근을 요구해요.
 
 ### 판정과 점수
 
@@ -87,8 +107,16 @@ Claude · Claude Code · Codex · Gemini CLI · Grok Build · Antigravity · Cur
 | Windows | `…_x64-setup.exe` | 설치 파일을 실행해요 |
 | macOS | `…_universal.dmg` | 열어서 **Skills Library**를 **응용 프로그램** 폴더로 끌어다 놓아요 |
 
-한 번 설치하면 두 플랫폼 모두 앱이 알아서 업데이트해요. 설치 파일은 이 저장소의 공개
+앱이 새 버전을 자동으로 확인하고, 설치하기 전에 물어봐요. 설치 파일은 이 저장소의 공개
 [릴리스 워크플로](.github/workflows/release.yml)가 만들고, 자동 업데이트는 모두 앱의 업데이트 서명으로 검증해요.
+
+### 패치노트와 업데이트 알림
+
+새 버전이 있으면 설치하기 전에 릴리스 노트를 먼저 보여줘요. **지금 업데이트**를 누르면 설치하고 다시 시작하며, **나중에**를 누르면 아무것도 설치하지 않은 채 닫혀요. 지난 릴리스의 변경 사항은 **일반 › 패치노트 보기**에서 최신순으로 읽을 수 있어요(GitHub 릴리스에서 가져와요).
+
+| 일반 › 패치노트 보기 — 이전 릴리스의 변경 사항 |
+|---|
+| ![v0.1.42의 릴리스 노트가 펼쳐지고 v0.1.41이 아래에 접힌 채로 보이는 패치노트 대화상자](docs/screenshots/ko/patch-notes.png) |
 
 > **Windows SmartScreen 경고** — 설치 파일에 아직 유료 코드 서명 인증서가 없어서, 처음 실행할 때
 > *“Windows의 PC 보호”* 창이 뜰 수 있어요. **추가 정보 → 실행**을 누르면 돼요.
@@ -115,8 +143,9 @@ Claude · Claude Code · Codex · Gemini CLI · Grok Build · Antigravity · Cur
 - **GitHub에서 가져오기** — 저장소나 하위 폴더 주소(`https://github.com/owner/repo`, `…/tree/branch/path`)를 붙여 넣으면
   `SKILL.md`가 있는 폴더를 내려받아 검사한 뒤 라이브러리에 바로 넣어요. 폴더·ZIP·`.skill` 파일은 물론 `.md` 파일 하나만으로도 가져올 수 있고(머리말이 없으면 파일 이름·첫 문단으로 채워요), 창에 끌어다 놓아도 돼요.
   처음 켜면 이미 설치된 스킬을 라이브러리로 복사해 와요(원본은 그대로).
-- **가져오기·설치 전 보안 게이트키퍼** — 모든 스킬을 앱에 내장된 **[mcp-firewall](https://github.com/cheapbutsimilar/mcp-firewall)의 Rust 포팅**(엔진 6개 · 룰 62개, 제로 실행·오프라인, Node.js 불필요)으로
-  정적 검사해서 **SAFE / CAUTION / BLOCK**과 0~100 위험 점수로 판정해요. [보안 게이트키퍼](#보안-게이트키퍼)를 보세요.
+- **가져오기·설치 전 보안 게이트키퍼** — 모든 스킬을 앱에 내장된 **[mcp-firewall](https://github.com/cheapbutsimilar/mcp-firewall)의 Rust 포팅**(엔진 6개 · 룰 65개, 제로 실행·오프라인, Node.js 불필요)으로
+  정적 검사해서 **SAFE / CAUTION / BLOCK**과 0~100 위험 점수로 판정해요. NVIDIA의 `skillspector` CLI가 설치되어 있으면 **심층 검사 (SkillSpector)**로 AI 기반 2차 검사도 따로 볼 수 있어요. [보안 게이트키퍼](#보안-게이트키퍼)를 보세요.
+- **업데이트 전 패치노트** — 새 버전을 확인하면 설치하기 전에 릴리스 노트와 **지금 업데이트** / **나중에**를 보여줘요. 지난 릴리스의 변경 사항은 **일반 › 패치노트 보기**에 있어요. [패치노트와 업데이트 알림](#패치노트와-업데이트-알림)을 보세요.
 - **다중 선택·일괄 삭제** — 카드의 체크박스를 누르거나 라이브러리 그리드에서 선택 박스를 끌어(Shift로 추가, Ctrl/⌘로 토글) 여러 스킬을 고른 뒤, 확인 창을 거쳐 한 번에 지워요. [다중 선택, 드래그 박스 & 휴지통](#다중-선택-드래그-박스--휴지통)을 보세요.
 - **휴지통·원클릭 복원** — 지운 스킬은 **휴지통 (n)** 탭으로 가고, 거기서 한 번에 복원하거나 영구 삭제해요. 설치본과 심링크는 기본으로 유지돼요. [다중 선택, 드래그 박스 & 휴지통](#다중-선택-드래그-박스--휴지통)을 보세요.
 - **공유 코드로 주고받기** — 스킬 일부나 라이브러리 전체를 골라 **공유**를 누르면 `AB3K9MZ` 같은 7자리 코드와 링크가 나와요.

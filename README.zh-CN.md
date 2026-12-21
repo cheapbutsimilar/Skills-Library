@@ -6,7 +6,7 @@
 
 [![Built-in Security Gatekeeper — mcp-firewall · native Rust engine](https://img.shields.io/badge/Built--in%20Security%20Gatekeeper-mcp--firewall%20%C2%B7%20native%20Rust%20engine-7C6BFF?style=for-the-badge&labelColor=18181B)](#安全守门人)
 
-[![6 个引擎 — 62 条规则](https://img.shields.io/badge/6%20%E4%B8%AA%E5%BC%95%E6%93%8E-62%20%E6%9D%A1%E8%A7%84%E5%88%99-10B981?style=for-the-badge&labelColor=18181B)](#安全守门人)
+[![6 个引擎 — 65 条规则](https://img.shields.io/badge/6%20%E4%B8%AA%E5%BC%95%E6%93%8E-65%20%E6%9D%A1%E8%A7%84%E5%88%99-10B981?style=for-the-badge&labelColor=18181B)](#安全守门人)
 [![零执行 — 离线 · 无需 Node.js](https://img.shields.io/badge/%E9%9B%B6%E6%89%A7%E8%A1%8C-%E7%A6%BB%E7%BA%BF%20%C2%B7%20%E6%97%A0%E9%9C%80%20Node.js-7C6BFF?style=for-the-badge&labelColor=18181B)](#安全守门人)
 [![判定 — SAFE 0–9 · CAUTION 10–49 · BLOCK 50–100](https://img.shields.io/badge/%E5%88%A4%E5%AE%9A-SAFE%200%E2%80%939%20%C2%B7%20CAUTION%2010%E2%80%9349%20%C2%B7%20BLOCK%2050%E2%80%93100-FF453A?style=for-the-badge&labelColor=18181B)](#安全守门人)
 
@@ -23,7 +23,7 @@
 **内置安全守门人（Built-in Security Gatekeeper）— 由 [`mcp-firewall`](https://github.com/cheapbutsimilar/mcp-firewall) 原生 Rust 引擎驱动。**
 
 扫描器是把 `mcp-firewall` v0.1.0 移植为 Rust 并编译进应用（`crates/core/src/security`）的版本 — 无需 Node.js、无需外部运行时，也无需额外安装。
-它是不执行任何内容的**零执行（zero-execution）、离线**预检：**6 个引擎 · 62 条规则**会在技能接近智能体之前先检查一遍。
+它是不执行任何内容的**零执行（zero-execution）、离线**预检：**6 个引擎 · 65 条规则**（移植自 mcp-firewall 的 62 条规则 + Skills-Library 自有的 3 条规则）会在技能接近智能体之前先检查一遍。
 
 ![内置安全守门人 — SAFE 0 的导入直接进入资料库，而藏有提示注入和凭据窃取的技能被 BLOCK 100 拦下并显示完整依据报告](docs/assets/hero-security-gate.gif)
 
@@ -38,17 +38,37 @@
 | **BLOCK 导入关卡 — 拦截并显示依据** | **被拦下的安装关卡 — 必须勾选确认** |
 | ![检出指令覆盖和凭据访问的 BLOCK 100 导入关卡](docs/screenshots/security-import-block.png) | ![带依据和确认复选框的安装关卡](docs/screenshots/security-install-block.png) |
 
-### 六个检测引擎，62 条规则
+### 可选的第二阶段 — NVIDIA SkillSpector 深度扫描
+
+除内置的 Rust 扫描外，如果安装了外部的 [NVIDIA SkillSpector](https://github.com/NVIDIA/SkillSpector) CLI，安全报告和技能页面会显示 **Deep Scan (SkillSpector)** 按钮。它不随应用附带，只有点击时才会运行；没有检测到 CLI 时，按钮会复制安装命令。
+
+```bash
+uv tool install --python 3.13 skillspector
+```
+
+请在 CLI 中配置 AI 提供商和 API 密钥。根据该配置，SkillSpector 可能会把技能内容发送到外部 AI 服务。其结果（0–100 风险分、严重程度、发现列表）显示在内置报告上方，作为**独立结果**，不会改变内置的 SAFE / CAUTION / BLOCK 判定或徽章分数。扫描超过 30 秒会被中止。
+
+| 与内置判定分开显示的深度扫描（SkillSpector）结果 |
+|---|
+| ![在内置 mcp-firewall CAUTION 35 报告上方单独显示 SkillSpector 深度扫描结果（风险分 77/100、高、1 条发现）的安全扫描界面](docs/screenshots/skillspector-deep-scan.png) |
+
+### 六个检测引擎，65 条规则
 
 | 引擎 | 规则 | 检测什么 |
 |---|---:|---|
-| 提示注入与隐藏指令 | 11 | 覆盖指令、伪造系统提示词、要求对用户隐瞒、指示访问凭据，以及藏在注释、标记、不可见字符或双向控制字符中的文字 |
+| 提示注入与隐藏指令 | 12 | 覆盖指令、伪造系统提示词、要求对用户隐瞒、指示访问凭据、藏在注释、标记、不可见字符或双向控制字符中的文字，以及 MCP 工具描述投毒（`PI-012`） |
 | 混淆 | 10 | 动态代码执行、编码／解码后的载荷、内嵌可执行文件、藏在转义或空白后的代码 |
-| 安装钩子与供应链 | 13 | npm 安装钩子、`setup.py` 安装时执行、把下载内容直接交给 Shell、危险 CI 工作流、错字抢注、来自注册表外的依赖 |
+| 安装钩子与供应链 | 14 | npm 安装钩子、`setup.py` 安装时执行、把下载内容直接交给 Shell、危险 CI 工作流、错字抢注、来自注册表外的依赖和依赖源重定向（`SC-014`） |
 | 数据外泄 | 4 | 凭据存储、可疑外发目标（Webhook、隧道、粘贴站点、原始 IP）以及凭据到外发的链路 |
-| Shell 执行与沙箱逃逸 | 10 | 进程执行、大范围文件访问、破坏性命令、持久化、反弹 Shell、提权与沙箱逃逸 |
+| Shell 执行与沙箱逃逸 | 11 | 进程执行、大范围文件访问、破坏性命令、持久化、反弹 Shell、提权与沙箱逃逸、权限要求过高（`SE-011`） |
 | 信任信号 | 14 | 仓库年龄、Star、提交历史、许可证、Fork、npm/PyPI 声誉 — 仅在能获取 GitHub／注册表信息时检查，本地文件跳过 |
-| **合计** | **62** | |
+| **合计** | **65** | |
+
+62 条规则直接移植自 `mcp-firewall` v0.1.0，Skills-Library 自有的 3 条规则是：
+
+- `PI-012` **MCP 工具描述投毒**（高）— 工具描述中隐藏的指令，可能在调用前悄悄操纵智能体。
+- `SC-014` **依赖源重定向**（中）— 覆盖包注册表（`--index-url`、`--registry`）以及直接的 Git 依赖。
+- `SE-011` **权限要求过高**（中）— 要求管理员（root）权限或访问整个主目录／根目录。
 
 ### 判定与评分
 
@@ -85,8 +105,16 @@
 | Windows | `…_x64-setup.exe` | 运行安装程序 |
 | macOS | `…_universal.dmg` | 打开后将 **Skills Library** 拖到 **应用程序** 文件夹 |
 
-安装后，两个平台上的应用都会自动更新。安装程序由本仓库公开的 [发布工作流](.github/workflows/release.yml) 构建，
+安装后，应用会自动检查更新，并在安装前询问您。安装程序由本仓库公开的 [发布工作流](.github/workflows/release.yml) 构建，
 所有自动更新都会用应用的更新签名进行校验。
+
+### 补丁说明与更新提示
+
+发现新版本时，应用会在安装前显示更新说明。点 **Update now** 即安装并重启，点 **Later** 则不安装并关闭提示。以前的版本可以在 **General › Patch Notes** 中按时间倒序查看（来自 GitHub Releases）。
+
+| General › Patch Notes — 以前版本的更新说明 |
+|---|
+| ![展开 v0.1.42 的更新说明、下方折叠 v0.1.41 的 Patch Notes 对话框](docs/screenshots/patch-notes.png) |
 
 > **关于 Windows SmartScreen 警告** — 安装程序暂未使用付费代码签名证书，首次运行时 Windows 可能提示
 > “Windows 已保护你的电脑”。点击 **更多信息 → 仍要运行** 即可。
@@ -114,7 +142,8 @@
   应用会下载其中包含 `SKILL.md` 的文件夹、进行校验并直接加入资料库。也支持文件夹、ZIP、`.skill` 文件和单个 `.md` 文件以及拖放。
   首次启动时，会把已经安装的技能复制到资料库（原件保持不变）。
 - **导入与安装前的安全守门人** — 所有技能都会由应用内置的 **[mcp-firewall](https://github.com/cheapbutsimilar/mcp-firewall) Rust 移植版**
-  （6 个引擎 · 62 条规则，零执行 · 离线，无需 Node.js）进行静态扫描，并以 **SAFE / CAUTION / BLOCK** 和 0–100 风险分给出判定。详见[安全守门人](#安全守门人)。
+  （6 个引擎 · 65 条规则，零执行 · 离线，无需 Node.js）进行静态扫描，并以 **SAFE / CAUTION / BLOCK** 和 0–100 风险分给出判定。如果安装了 NVIDIA 的 `skillspector` CLI，还可以用 **Deep Scan (SkillSpector)** 单独查看 AI 辅助的第二阶段扫描结果。详见[安全守门人](#安全守门人)。
+- **更新前查看更新说明** — 发现新版本时，应用会在安装前显示更新说明和 **Update now** / **Later**；以前的版本可在 **General › Patch Notes** 查看。详见[补丁说明与更新提示](#补丁说明与更新提示)。
 - **多选与批量删除** — 勾选卡片上的复选框，或在资料库网格中拖出选择框（Shift 追加，Ctrl/⌘ 切换）来选中多个技能，再经过确认对话框一次性删除。详见[多选、拖拽框与回收站](#多选拖拽框与回收站)。
 - **回收站与一键恢复** — 删除的技能会移到 **回收站 (n)** 标签页，在那里可以一键恢复或永久删除。默认保留已安装的副本和符号链接。详见[多选、拖拽框与回收站](#多选拖拽框与回收站)。
 - **用代码共享** — 选择部分技能或整个资料库并点击 **共享**，会得到一个像 `AB3K9MZ` 的 7 位代码和一个链接。
