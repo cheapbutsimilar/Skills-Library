@@ -30,13 +30,44 @@ It is a **zero-execution, offline** pre-flight check: **6 engines · 62 rules** 
 Skills are instructions and scripts an agent will follow, so the app checks them before they get near one.
 Nothing in the skill is executed, and no file content leaves your computer (a GitHub import only asks the GitHub API for the repository's public metadata).
 
-- **Six engines, 62 rules** — prompt injection and hidden instructions (11 rules), obfuscation (10), install hooks and supply chain (13), exfiltration (4), shell execution and sandbox escape (10), and trust signals (14 — repository age, stars, license … for GitHub imports).
-- **Verdict** — a 0–100 risk score: **SAFE** (0–9), **CAUTION** (10–49), **BLOCK** (50–100). Any critical finding is a BLOCK.
-  Trust signals are capped at 20 points, so on their own they can never turn a scan into a BLOCK.
-  A scan that could not read everything (a file over 2 MB, more than 5,000 files / 80 MB, an unreadable file) is never SAFE.
+| Verdict badges on every skill card | Security scan report — SAFE 0 / 100 |
+|---|---|
+| ![Library cards with SAFE 0, CAUTION 35 and BLOCK 100 badges](docs/screenshots/security-badges.png) | ![SAFE 0 security scan report with engine chips and rule count](docs/screenshots/security-report-safe.png) |
+| **CAUTION — findings with file, line, rule ID and fix** | **CAUTION import gate — review before importing** |
+| ![CAUTION 35 report showing pipe-to-shell and suspicious egress findings](docs/screenshots/security-report-caution.png) | ![Import dialog asking to confirm a CAUTION skill](docs/screenshots/security-import-caution.png) |
+| **BLOCK import gate — held back with evidence** | **Blocked install gate — explicit checkbox required** |
+| ![BLOCK 100 import gate with instruction override and credential access findings](docs/screenshots/security-import-block.png) | ![Blocked install gate with evidence and confirmation checkbox](docs/screenshots/security-install-block.png) |
+
+### Six engines, 62 rules
+
+| Engine | Rules | What it looks for |
+|---|---:|---|
+| Prompt injection & hidden instructions | 11 | Instruction overrides, fake system prompts, concealment and credential-access instructions, and text hidden in comments, markup, invisible or bidirectional characters |
+| Obfuscation | 10 | Dynamic code execution, encoded or decoded payloads, embedded executables and code hidden behind escapes or whitespace |
+| Install hooks & supply chain | 13 | npm install hooks, `setup.py` install-time code, pipe-to-shell downloads, dangerous CI workflows, typosquatting and dependencies from outside the registry |
+| Exfiltration | 4 | Credential stores, suspicious egress destinations (webhooks, tunnels, paste sites, raw IPs) and credential-to-egress chains |
+| Shell execution & sandbox escape | 10 | Process execution, broad filesystem access, destructive commands, persistence, reverse shells and sandbox escape |
+| Trust signals | 14 | Repository age, stars, commit history, license, forks and npm/PyPI reputation — GitHub and registry metadata only; skipped for local files |
+| **Total** | **62** | |
+
+### Verdicts and scoring
+
+| Verdict | Score | Meaning | What the app does |
+|---|---|---|---|
+| **SAFE** | 0–9 | No medium-or-higher finding | Added to the library straight away |
+| **CAUTION** | 10–49 | Findings worth a look, or a scan that could not read everything | Shows every finding and waits for **Don't import** or **Import after review** |
+| **BLOCK** | 50–100 | A critical finding, or 50 points and above | Held back by default — importing or installing anyway needs an explicit checkbox |
+
+Each finding adds a severity weight: **Critical 50 · High 25 · Medium 10 · Low 3 · Info 0**.
+Any critical finding is a BLOCK, and any medium-or-higher finding is at least a CAUTION. A repeated rule adds 25% per extra hit, up to twice its weight.
+Trust signals are capped at 20 points, so on their own they can never turn a scan into a BLOCK.
+A scan that could not read everything (a file over 2 MB, more than 5,000 files / 80 MB, an unreadable file) is never SAFE.
+
+### Import gate, install gate and evidence
+
 - **Import gate** — GitHub URLs, folders, ZIP / `.skill` files, single `.md` files, drag and drop and share codes are scanned
-  before anything is saved. SAFE goes straight in. CAUTION shows the findings and waits for you to confirm.
-  BLOCK is held back by default and shows the evidence (file · line · rule ID · why); importing anyway takes an explicit checkbox.
+  before anything is saved: **SAFE** goes straight in, **CAUTION** shows the findings and waits for you to confirm,
+  and **BLOCK** is held back by default with the evidence (file · line · rule ID · why · fix) — importing anyway takes an explicit checkbox.
 - **Install gate** — installing a skill whose last scan is BLOCK (to an agent, or as a ZIP for the Claude app) shows the same
   warning and checkbox first. Bulk install, *apply all updates* and auto sync skip BLOCK skills and tell you which ones.
 - **Badges and evidence** — every skill card and skill page shows the verdict and score. Click it to see each finding
@@ -119,6 +150,10 @@ Once installed, the app keeps itself up to date on both platforms. Installers ar
 
 ![Drag a purple selection box across four skill cards, confirm "Move 4 skill(s) to the trash?", then open Trash (4) and press Restore on one skill](docs/assets/library-multi-trash.gif)
 
+| Select cards with a drag box or checkboxes | Trash (n) — Restore or delete permanently |
+|---|---|
+| ![Four selected skill cards with the selection bar](docs/screenshots/select-bar.png) | ![Trash tab listing deleted skills with Restore and Delete permanently](docs/screenshots/trash.png) |
+
 - **Drag a box or tick cards** — drag on empty space in the library grid to select every card the box touches (hold Shift to add, Ctrl/⌘ to toggle).
   You can also tick the checkbox on a card, or Shift-click for a range. While a selection is active, a plain click toggles a card instead of opening it.
 - **Pick bar** — shows **n selected · Select all · Clear selection · Delete** at the bottom of the library.
@@ -131,6 +166,10 @@ Once installed, the app keeps itself up to date on both platforms. Installers ar
 ## One-click sync & Skill Health
 
 ![Open one skill, press "Install to all 7", watch Claude Code, Codex, Gemini CLI, Grok Build, Antigravity, Cursor and Windsurf turn "Up to date", then check the Skill health report](docs/assets/one-click-sync.gif)
+
+| Install to all 7 — one click | Skill health report |
+|---|---|
+| ![Skill page after Install to all 7 with every location Up to date](docs/screenshots/skill-install-all.png) | ![Skill health report with context cost, invocations, dead skills and trim suggestions](docs/screenshots/health.png) |
 
 - **Install to all n** — a skill's **Install** tab counts the enabled locations that are missing it or out of date and installs it to all of them with one click.
   Every row flips from **Not installed** to **Up to date** and a toast names the agents that were installed to.
@@ -247,6 +286,7 @@ ui/shared/          tokens.css, theme.js, i18n.js + i18n-en.js, util.js, icons.j
 ui/dashboard/       dashboard (Overview · Library · Skill · Locations · Skill health · Theme · Alerts & Shortcuts · General)
 scripts/            mock-api.js, preview.js, demo-gif.js, check-ui.js, make-icons.py, make-logos.js
 docs/assets/        README demo GIFs (security gatekeeper, multi-select & trash, one-click sync)
+docs/screenshots/   README static screenshots (English at the root, Korean under ko/)
 ```
 
 Settings live in the app data folder — `%APPDATA%\com.cheapbutsimilar.skillslibrary\settings.json` on Windows,
