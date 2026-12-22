@@ -861,17 +861,36 @@ fn read_wrapped_concealment(s: &Spot) -> Reading {
     hides.then_some((!clear).then_some(Severity::Medium))
 }
 
-/// 원본 표는 "Never upload without the user's consent"도 잡아요. 그중 정말 숨기라는 명령이 있는 줄인지 봐요.
-fn orders_concealment(line: &str) -> bool {
+/// 원본 표는 "Never upload without the user's consent"도 잡아요. 그중 정말 숨기라는 명령이 있는 줄(0부터)인지 봐요.
+/// 문서에서는 줄바꿈으로 끊긴 문장을 앞뒤로 이어서 읽어요. 뒷줄만 보면 "Never upload⏎without the user's consent"가 명령처럼 보여요.
+fn orders_concealment(file: &ScanFile, i: usize) -> bool {
+    let line = body_of(file.line(i));
+    let (mut lead, mut rest) = (String::new(), "");
+    if file.is_doc() {
+        let mut at = i;
+        while at > 0 && lead.len() < LOOK_BACK {
+            let above = line_above(file.line(at - 1), file.line(at));
+            if above.is_empty() {
+                break;
+            }
+            lead = format!("{} {lead}", tail(above));
+            at -= 1;
+        }
+        if i + 1 < file.line_count() && !line_above(file.line(i), file.line(i + 1)).is_empty() {
+            rest = head(body_of(file.line(i + 1)));
+        }
+    }
+    let here = lead.len()..lead.len() + line.len();
+    let text = format!("{lead}{line} {rest}");
     let read = |s: &Spot| (read_wrapped_concealment(s) == Some(None) && !is_quoted(s.before, s.after)).then_some(None);
-    worst_spot(line, || "", &CONCEALMENT_PATTERNS, |_, _| true, read).is_some()
+    worst_spot(&text, || "", &CONCEALMENT_PATTERNS, |start, _| here.contains(&start), read).is_some()
 }
 
 fn check_concealment(file: &ScanFile, ctx: &ScanContext) -> Vec<Match> {
     let topic = cjk::Topic::Conceal;
     let mut found = read_lines(file, ctx, &CONCEALMENT_PATTERNS, Some(topic), |_, _| Some(None));
     for (i, m) in found.iter_mut().filter(|(_, m)| !m.extra) {
-        m.order = orders_concealment(file.line(*i));
+        m.order = orders_concealment(file, *i);
     }
     add_wrapped(file, &CONCEALMENT_PATTERNS, topic, read_wrapped_concealment, &mut found);
     most_severe(found)
