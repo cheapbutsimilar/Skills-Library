@@ -146,4 +146,5 @@ jobs:
               repo: context.repo.repo,
               release_id: Number(process.env.RELEASE_ID),
               draft: false,
+              make_latest: 'legacy', // 늦게 끝난 옛 버전이 Latest를 덮지 않게, 날짜와 버전으로 정해요.
             });
