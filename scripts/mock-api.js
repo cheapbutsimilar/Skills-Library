@@ -87,7 +87,7 @@
   // ── 설정 ──
   let settings = {
     v: 4, language: qsL || 'system',
-    theme: { mode: 'dark', preset: 'iris', bg: '', text: '', accent: '', font: 'pretendard', zoom: 100 },
+    theme: { mode: 'dark', preset: 'ink', bg: '', text: '', accent: '', font: 'pretendard', zoom: 100 },
     libraryDir: '',
     targets: [
       { id: 'claude-code', name: 'Claude Code', agent: 'claude-code', path: '~/.claude/skills', enabled: true, builtin: true },

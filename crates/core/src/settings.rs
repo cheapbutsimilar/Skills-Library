@@ -31,8 +31,8 @@ pub struct Theme {
 impl Default for Theme {
     fn default() -> Self {
         Theme {
-            mode: "system".into(),
-            preset: "iris".into(),
+            mode: "dark".into(),
+            preset: "ink".into(),
             bg: String::new(),
             text: String::new(),
             accent: String::new(),
@@ -149,8 +149,8 @@ impl Settings {
         self.v = VERSION;
         one_of(&mut self.language, crate::i18n::LANGS, "system");
         let t = &mut self.theme;
-        one_of(&mut t.mode, &["system", "light", "dark"], "system");
-        one_of(&mut t.preset, PRESETS, "iris");
+        one_of(&mut t.mode, &["system", "light", "dark"], "dark");
+        one_of(&mut t.preset, PRESETS, "ink");
         one_of(&mut t.font, FONTS, "pretendard");
         clean_color(&mut t.bg);
         clean_color(&mut t.text);
@@ -329,6 +329,7 @@ mod tests {
         assert_eq!(s, before);
         assert!(s.auto_sync);
         assert_eq!(s.targets.len(), 8);
+        assert_eq!((s.theme.mode.as_str(), s.theme.preset.as_str()), ("dark", "ink"));
     }
 
     #[test]
@@ -340,8 +341,8 @@ mod tests {
             "language": "klingon",
             "window": {"x": 1, "y": 2, "w": 10, "h": 99999}
         }));
-        assert_eq!(s.theme.mode, "system");
-        assert_eq!(s.theme.preset, "iris");
+        assert_eq!(s.theme.mode, "dark");
+        assert_eq!(s.theme.preset, "ink");
         assert_eq!(s.theme.accent, "");
         assert_eq!(s.theme.bg, "#ABCDEF");
         assert_eq!(s.theme.zoom, 100);
@@ -385,7 +386,7 @@ mod tests {
         let cur = Settings::default();
         let s = apply_patch(&cur, &json!({"theme": {"mode": "dark"}}));
         assert_eq!(s.theme.mode, "dark");
-        assert_eq!(s.theme.preset, "iris");
+        assert_eq!(s.theme.preset, "ink");
     }
 
     #[test]

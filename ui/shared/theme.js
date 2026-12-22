@@ -58,7 +58,7 @@
 
   /** 테마 설정 → 실제 세 가지 색 */
   function base(theme) {
-    const p = PRESETS[theme.preset] || PRESETS.iris;
+    const p = PRESETS[theme.preset] || PRESETS.ink;
     const dark = isDarkMode(theme);
     const b = dark ? p.dark : p.light;
     return {
