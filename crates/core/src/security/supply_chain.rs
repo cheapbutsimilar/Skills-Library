@@ -423,7 +423,7 @@ fn check_hook_scripts(ctx: &ScanContext) -> Vec<Match> {
                         "Install hook \"{hook}\" runs {rel}, which performs: {}.",
                         traits.join(", ")
                     )),
-                    extra: false,
+                    ..Match::default()
                 });
             }
         }
