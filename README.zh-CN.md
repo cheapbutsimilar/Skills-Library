@@ -90,7 +90,7 @@ uv tool install --python 3.13 skillspector
 | 信任信号 | 14 | 仓库年龄、Star、提交历史、许可证、Fork、npm/PyPI 声誉 — 仅在能获取 GitHub／注册表信息时检查，本地文件跳过 |
 | **合计** | **65** | |
 
-62 条规则直接移植自 `mcp-firewall` v0.1.0，Skills-Library 自有的 3 条规则是：
+62 条规则移植自 `mcp-firewall` v0.1.0，并对部分规则做了调整；Skills-Library 自有的 3 条规则是：
 
 - `PI-012` **MCP 工具描述投毒**（高）— 工具描述中隐藏的指令，可能在调用前悄悄操纵智能体。
 - `SC-014` **依赖源重定向**（中）— 覆盖包注册表（`--index-url`、`--registry`）以及直接的 Git 依赖。

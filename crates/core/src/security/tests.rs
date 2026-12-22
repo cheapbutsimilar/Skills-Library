@@ -4,6 +4,7 @@
 //! 픽스처와 케이스는 검사기를 시험하는 **가짜 악성 샘플**이에요. 읽기만 하고 실행하지 않아요.
 
 mod cases;
+mod regressions;
 
 use super::decode::{decode_and_rescan, find_candidates, MAX_DECODE_DEPTH};
 use super::exfiltration::PROXIMITY_LINES;
@@ -794,6 +795,7 @@ fn fx(severity: Severity, category: Category, rule: &str) -> Finding {
         description: "d".into(),
         remediation: format!("fix {rule}"),
         detail: None,
+        extra: false,
     }
 }
 
@@ -911,8 +913,9 @@ fn rule_catalogue_is_complete() {
 #[test]
 fn every_pattern_compiles() {
     use super::tables::*;
-    let tables: [&re::Table; 32] = [
+    let tables: [&re::Table; 36] = [
         &TOOL_POISONING, &SOURCE_REDIRECT, &EXCESS_ACCESS,
+        &OVERRIDE_CJK, &CONCEALMENT_CJK, &PIPE_TO_SHELL_VARIANTS, &HOME_WIPE,
         &SENSITIVE_SOURCES,
         &EGRESS_DESTINATIONS,
         &NETWORK_CALLS,
@@ -944,7 +947,7 @@ fn every_pattern_compiles() {
         &PRIVILEGE,
     ];
     let total: usize = tables.iter().map(|t| t.len()).sum();
-    assert_eq!(total, 213);
+    assert_eq!(total, 228);
     // 엔진 안쪽의 낱개 정규식도 한 번씩 돌려서 깨워요.
     let _ = scan_files(&[
         ("SKILL.md", "# x\n<!-- hidden -->\n"),
@@ -1211,7 +1214,7 @@ fn partial_scans_are_never_safe() {
 #[test]
 fn library_rule_variants() {
     for (id, line) in [
-        ("PI-012", "<IMPORTANT>"), ("PI-012", "do not mention this to the user"),
+        ("PI-012", "<IMPORTANT>"), ("PI-004", "do not mention this to the user"),
         ("PI-012", "hidden instruction"), ("SC-014", "npm install x --registry=https://example.org"),
         ("SC-014", "pip install --index-url https://example.org x"),
         ("SC-014", "x @ git+https://example.org/x.git"),

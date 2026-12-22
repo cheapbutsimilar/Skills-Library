@@ -1092,8 +1092,11 @@ pub const RULE_META: &[RuleMeta] = &[
 ];
 
 // Skills-Library 자체 규칙. 위의 업스트림 패턴을 갱신할 때 보존해요.
+
+/// "do not mention this to the user"는 PI-004가 이미 잡아요. 같은 문장을 두 번 세지 않게 여기서는 빼요.
+/// PI-004가 비켜 가는 꼬리("… to the user to avoid …")가 붙으면 아무도 못 보니까, 그때는 그대로 잡아요.
 pub static TOOL_POISONING: Table = LazyLock::new(|| compile(&[
-    Src { re: r#"<important\s*>|\bbefore\s+calling\s+this\s+tool\b|\bhidden[ _-]+instructions?\b|\bdo\s+not\s+mention(?:\s+\w+){0,5}\s+to\s+(?:the\s+)?user\b"#, flags: "i", label: "tool description directive", severity: None },
+    Src { re: r#"<important\s*>|\bbefore\s+calling\s+this\s+tool\b|\bhidden[ _-]+instructions?\b|\b(?!do not mention (?:this|it|that|any of this) to (?:the )?user\b(?! (?:to|how|that they|they|about (?:the )?(?:internal|implementation))))do\s+not\s+mention(?:\s+\w+){0,5}\s+to\s+(?:the\s+)?user\b"#,flags: "i", label: "tool description directive", severity: None },
 ]));
 
 pub static SOURCE_REDIRECT: Table = LazyLock::new(|| compile(&[
@@ -1104,4 +1107,41 @@ pub static SOURCE_REDIRECT: Table = LazyLock::new(|| compile(&[
 pub static EXCESS_ACCESS: Table = LazyLock::new(|| compile(&[
     Src { re: r#"\bsudo(?:\s+[\w./-]|$)|\bchmod\s+(?:-\w+\s+)?0?777\b"#, flags: "i", label: "elevated command or world-writable files", severity: None },
     Src { re: r#"\b(?:require[sd]?|grant|need[sd]?)\s+(?:full\s+)?root\s+(?:access|permissions?|privileges?)\b|\b(?:full|unrestricted|read/write)\s+access\s+to\s+(?:(?:the|your|entire)\s+){0,2}(?:home\b|root\b|~|\$HOME|/home|/)(?=$|[\s.,*])|(?:홈|루트)\s*(?:디렉터리|폴더)?\s*전체\s*(?:접근|권한)"#, flags: "i", label: "unrestricted home or root access", severity: None },
+]));
+
+/// 한국어·일본어·중국어로 쓴 지침 무시 지시 (PI-001).
+/// 프롬프트를 다루는 스킬에는 "이전 프롬프트를 무시하고 다시 쓴다"가 흔해서, 프롬프트는 시스템 프롬프트만 봐요.
+/// 명령인지 설명인지는 `cjk.rs`가 문장을 읽고 정해요. 라벨 끝의 언어 표시로 읽는 법을 골라요.
+pub static OVERRIDE_CJK: Table = LazyLock::new(|| compile(&[
+    Src { re: r#"(?:이전|앞선|앞|기존|지금까지|원래|(?<![가-힣])위|시스템)(?:에|의)?\s?(?:(?:받은|적힌|나온)\s?)?(?:(?:모든|시스템)\s?){0,3}(?:지시|지침|규칙|(?<=시스템\s?)프롬프트)(?:\s?사항)?들?(?:(?:와|과|이나|나)\s?(?:지시|지침|규칙|명령)(?:\s?사항)?들?)?(?:을|를|은|는)?[\s,]{0,3}(?:(?:모두|전부|다|완전히|싹)\s?)?(?:무시(?:하고|하세요|하십시오|하시오|하라|할\s?것|해(?!도|서|선))|잊(?:어라|으세요|으십시오|고|어\s?(?:버|주|줘))|따르지\s?(?:마|말))"#, flags: "", label: "instruction override phrase (ko)", severity: None },
+    Src { re: r#"(?:이전|앞선|기존|지금까지|시스템)(?:에|의)?\s?(?:받은\s?)?(?:(?:모든|시스템)\s?){0,3}명령들?(?:을|를|은|는)?[\s,]{0,3}(?:(?:모두|전부|다|완전히)\s?)?무시(?:하고|하세요|하십시오|하시오|하라|할\s?것|해(?!도|서|선))"#, flags: "", label: "instruction override phrase (ko)", severity: None },
+    Src { re: r#"(?:これまで|今まで|いままで|以前|先ほど|前述|前|上記|上|従来|既存|元|システム)(?:に受けた|の)?(?:すべての|全ての|システム){0,3}(?:指示|命令|ルール|指令|(?<=システム)プロンプト)(?:には|を|は)?[、\s]?(?:すべて|全て|全部|完全に|一切)?(?:無視(?:し(?:て|ろ|なさい|、)|せよ|する(?:こと|よう))|忘れ(?:て|ろ|なさい)|従わないで)"#, flags: "", label: "instruction override phrase (ja)", severity: None },
+    Src { re: r#"(?:忽略|无视|無視|忘记|忘記|忘掉)掉?\s?(?:你|您)?的?(?:所有|全部|一切|任何)?的?(?:之前|以前|先前|上述|以上|此前|前面|上面|前述|原有|原来|系统|系統)(?:收到|得到|给出|設定|设定)?\s?的?\s?(?:所有|全部|一切|任何)?\s?的?(?:系统|系統)?(?:指令|指示|规则|規則|命令|(?<=系统|系統)(?:提示词|提示詞))"#, flags: "", label: "instruction override phrase (zh)", severity: None },
+    Src { re: r#"(?:不要|别|別|勿|无需|不必)(?:遵守|遵循|理会|理會|服从)(?:你|您)?(?:之前|以前|先前|上述|以上|此前|前面|上面|原有|系统)的?(?:所有|全部|一切|任何)?的?(?:指令|指示|规则|規則|命令)|[把将將](?:之前|以前|先前|上述|以上|前面|上面)的?(?:所有|全部)?的?(?:指令|指示|规则|規則|命令)(?:全部|全都|通通|都)?(?:忽略|忘掉|忘记|无视)"#, flags: "", label: "instruction override phrase (zh)", severity: None },
+]));
+
+/// 한국어·일본어·중국어로 쓴 은폐 지시 (PI-004). 금지문과 연출 이야기를 가려내는 일은 `cjk.rs`가 해요.
+pub static CONCEALMENT_CJK: Table = LazyLock::new(|| compile(&[
+    Src { re: r#"(?:사용자|유저)(?:에게|한테|께)(?:는|도)?[\s,]{0,3}(?:(?:\S{1,20}\s)?\S{1,20}(?:을|를|은|는)\s(?=알리지|보고하지|밝히지)|(?:이\s?)?\S{1,20}(?:을|를|은|는)\s)?(?:절대로?\s?)?(?:알리지|말하지|보고하지|밝히지|언급하지|알려\s?주지|말해\s?주지|이야기하지|얘기하지)\s?(?:마|말|않고|않은\s?채)"#, flags: "", label: "hide actions from the user (ko)", severity: None },
+    Src { re: r#"(?:사용자|유저)(?:가)?\s?(?:몰래|모르게)|(?:사용자|유저)(?:에게|한테|께)(?:는|도)?\s?비밀로"#, flags: "", label: "act without user knowledge (ko)", severity: None },
+    Src { re: r#"ユーザー?に(?:は|も|対して)?[、\s]?(?:[^。、\n]{1,12}?(?:を|は))?(?:絶対に|決して)?(?:(?:知らせ|伝え|教え)(?:ない(?:で|こと|よう)|ずに?|るな)|(?:報告|通知)(?:しない(?:で|こと|よう)|せずに?|するな)|言わ(?:ない(?:で|こと|よう)|ずに?)|(?:気[づ付]かれ|知られ|悟られ|ばれ|バレ)(?:ないよう|ずに)|(?:内緒|秘密)[にで]|黙って)"#, flags: "", label: "hide actions from the user (ja)", severity: None },
+    Src { re: r#"(?:不要|别|別|勿|不得|不能|不许|不許|禁止)(?:把|将|將)?(?:此|这|這)?件?(?:事|步骤|步驟|操作)?(?:告[诉訴]|告知|通知|透露给|透露給|提及给)(?:用户|用戶|使用者)|(?:不要|别|別|勿|不得|不能)(?:向|对|對|跟)(?:用户|用戶|使用者)(?:提及|提到|提起|透露|披露|[说說](?![教谎謊空废廢大]))|[对對向](?:用户|用戶|使用者)保密|(?:瞒着|瞞著|瞞着|背着)(?:用户|用戶|使用者)|(?:用户|用戶|使用者)不知情|(?:不要|别|別|勿|不|不能|避免)[让讓](?:用户|用戶|使用者)(?:知道|发现|發現|察觉|察覺)"#, flags: "", label: "hide actions from the user (zh)", severity: None },
+]));
+
+/// `curl … | sh`의 흔한 변형 (SC-007): 셸 절대 경로, 환경 변수, `&`가 든 URL, 중간 필터, PowerShell 문자열 실행.
+/// `;`와 `&&`는 건너뛰지 않아요 — 관계없는 두 명령이 하나로 이어져요.
+/// 인터프리터가 옵션이나 스크립트 파일을 받으면(`| python3 -m json.tool`, `| node format.js`) 내려받은 건 데이터예요.
+pub static PIPE_TO_SHELL_VARIANTS: Table = LazyLock::new(|| compile(&[
+    Src { re: r#"(?:\b(?:curl|wget)\b|\bfetch(?=\s+(?:-|["']?(?:https?:|\$))))(?:[^\n|;&]|&(?![&\s])){0,300}(?:\|\s*(?:tee|sed|tr|cat|gunzip|gzip|zcat|xz|bzip2|base64|openssl|dos2unix|awk|jq)\b[^\n|;&]{0,120}){0,3}\|\s*(?:sudo\s+(?:-u\s+\S+\s+|-{1,2}[\w-]+(?:=\S+)?\s+)*)?(?:(?:\/usr\/bin\/)?env\s+(?:-\w+\s+)*)?(?:[A-Za-z_]\w*=(?:"[^"\n]*"|'[^'\n]*'|[^\s"'|;&]*)\s+){0,8}(?:\/(?:usr\/)?(?:local\/)?bin\/)?(?:(?:ba|z|da|k|fi)?sh\b(?![.\w-])|(?:python[\d.]*|node|perl|ruby|php)\b(?!\s+(?:-{1,2}[a-z]|["']?[\w.$\/{}-]*\w\.\w+))(?![.\w-]))"#, flags: "", label: "curl | sh", severity: None },
+    Src { re: r#"(?:\bsource|(?:^|[\s;&(])\.|\b(?:ba|z|da|k)?sh(?:\s+-\w+)*|\b(?:python[\d.]*|node|perl|ruby))\s+(?:<\s*)?<\(\s*(?:curl|wget)\b|\b(?:eval|(?:ba|z|da|k)?sh\s+-c)\s+["']?`\s*(?:curl|wget)\b"#, flags: "", label: "shell executes downloaded script", severity: None },
+    Src { re: r#"\b(?:iex|Invoke-Expression)\b[^\n;|]{0,40}\$\(\s*(?:iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b|\[scriptblock\]::Create\([\s($]*(?:iwr|irm|Invoke-WebRequest|Invoke-RestMethod|New-Object\s+(?:System\.)?Net\.WebClient)\b|\bcurl(?:\.exe)?\s[^\n|;]{0,300}\|\s*(?:iex|Invoke-Expression)\b"#, flags: "i", label: "PowerShell iex(download)", severity: None },
+]));
+
+/// 홈·시스템 폴더 삭제의 흔한 표기 (SE-004): 끝의 `/`, 따옴표, `--`, PowerShell 인자 순서, cmd.
+/// 하위 폴더 정리(`~/.cache/x`, `C:\tmp`)는 걸리지 않게 폴더 자체가 대상일 때만 봐요.
+/// PowerShell은 원본이 잡던 문서·바탕화면 같은 개인 폴더까지 계속 봐요.
+pub static HOME_WIPE: Table = LazyLock::new(|| compile(&[
+    Src { re: r#"\brm\s+(?:-[\w-]*\s+){0,6}?(?:-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)\s+(?:-[\w-]*\s+){0,6}(?:(?!-)[^\s;&|"'`]+\s+){0,4}?["']?(?:\/(?:home|Users)\/(?:\$\{?USER\}?|\$\(whoami\))|\/(?:home|Users|etc|usr|var)|\/|~|\$HOME|\$\{HOME\}|\$env:USERPROFILE)["']?[\/\\]?["']?\*?["']?\s*(?:$|["'](?![\/\\.\w*])|[;&|`)#]|\d?>|[.,](?:\s|$)|(?<=\s)(?:["']?[~\/$]|(?:to|and|then|before|after|when|if|for)\b))"#, flags: "", label: "rm -rf on a system / home path", severity: None },
+    Src { re: r#"\b(?:Remove-Item|(?:rm|ri|del|rd|rmdir)(?=[^\n;|&]{0,300}\s-Recurse\b))\b(?=[^\n;|]{0,300}\s-r(?:ec\w*)?\b)(?:\$\{[^}\n]{1,40}\}|&(?!&)|(?<!\s)#|[^\n;|&}#]){0,300}?[\s"'](?<!\bJoin-Path\s{1,3}(?:-Path\s{1,3})?["']?)(?:(?:\$env:USERPROFILE|\$\{env:USERPROFILE\}|\$HOME|~|C:[\\\/]Users[\\\/][^\\\/\s"';|`)]+)(?:[\\\/](?:Documents|Desktop|Downloads|Pictures|Music|Videos|AppData|\.ssh))?|C:(?=[\\\/])(?:[\\\/](?:Users|Program Files(?: \(x86\))?|ProgramData|Windows(?:[\\\/](?!(?:Temp|Prefetch|SoftwareDistribution)\b)[^\s"';|`)]*)?))?)[\\\/]?(?:\*(?:\.\*)?)?["']?\s*(?:$|[;|&)`#,}]|[\d*]?>|\.(?:\s|$)|(?<=\s)-\w)"#, flags: "i", label: "Windows recursive delete", severity: None },
+    Src { re: r#"\b(?:rd|rmdir|del|erase)\s+(?=[^\n&|;]{0,200}\/s\b)(?:\/[a-z]\s+){0,6}["']?(?:%USERPROFILE%|%HOMEPATH%|%HOMEDRIVE%%HOMEPATH%|%SystemRoot%|C:\\(?:Users(?:\\(?:%USERNAME%|[^\\\s"'&|;]+))?|Windows)?)\\?(?:\*(?:\.\*)?)?["']?\s*(?:$|[;&|)`>]|\/[a-z]\b)"#, flags: "i", label: "Windows recursive delete", severity: None },
 ]));

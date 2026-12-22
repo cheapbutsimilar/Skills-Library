@@ -3,14 +3,16 @@
 
 use super::files::REQUIREMENTS;
 use super::json::{self, Json};
-use super::re::{first_match, rx, test, Lazy};
+use super::re::{first_match, rx, test, Lazy, Spec};
+use super::sandbox_escape::reports_chmod_chain;
 use super::tables::{
     BENIGN_HOOK_COMMANDS, BUILD_SCRIPT_PATTERNS, DANGEROUS_HOOK_PATTERNS, EGRESS_DESTINATIONS, KNOWN_LEGIT_NPM,
-    KNOWN_LEGIT_PYPI, NETWORK_CALLS, PIPE_TO_SHELL, POPULAR_NPM, POPULAR_NPM_SCOPES, POPULAR_PYPI, REVERSE_SHELL,
+    KNOWN_LEGIT_PYPI, NETWORK_CALLS, PIPE_TO_SHELL, PIPE_TO_SHELL_VARIANTS, POPULAR_NPM, POPULAR_NPM_SCOPES, POPULAR_PYPI, REVERSE_SHELL,
     SENSITIVE_SOURCES, SETUP_PY_CMDCLASS, SETUP_PY_RISKY, WORKFLOW_PATTERNS,
 };
 use super::text::{edit_distance, js_trim, line_of, snip, utf16_len, utf16_slice};
 use super::{Category, Engine, FileKind, Match, Registry, Rule, ScanContext, ScanFile, Severity};
+use std::borrow::Cow;
 use std::sync::LazyLock;
 
 /// 사용자가 시키지 않아도 `npm install` 때 실행되는 npm 생명주기 스크립트.
@@ -203,7 +205,10 @@ pub enum HookLevel {
 
 pub fn classify_hook(command: &str, scripts: &[(String, String)], own: Option<&str>) -> HookLevel {
     let Expansion { parts, cyclic, truncated } = expand_script_detailed(command, scripts, own);
-    if let Some(danger) = first_match(&DANGEROUS_HOOK_PATTERNS, &parts.join(" && ")) {
+    let whole = parts.join(" && ");
+    if let Some(danger) =
+        first_match(&DANGEROUS_HOOK_PATTERNS, &whole).or_else(|| first_match(&PIPE_TO_SHELL_VARIANTS, &whole))
+    {
         return HookLevel::Dangerous(danger.label.unwrap_or("match"));
     }
     // 덜 펼쳐졌거나 자기 자신을 가리키는 훅은 "평범하다"고 보증할 수 없어요.
@@ -381,7 +386,7 @@ fn check_hook_scripts(ctx: &ScanContext) -> Vec<Match> {
                 let network = first_match(&NETWORK_CALLS, &script.content);
                 let dest = first_match(&EGRESS_DESTINATIONS, &script.content);
                 let creds = first_match(&SENSITIVE_SOURCES, &script.content);
-                let pipe = first_match(&PIPE_TO_SHELL, &script.content)
+                let pipe = pipe_to_shell(&script.content)
                     .or_else(|| first_match(&REVERSE_SHELL, &script.content));
                 let exec = test(&EXEC_IN_SCRIPT, &script.content);
                 if network.is_none() && dest.is_none() && creds.is_none() && pipe.is_none() && !exec {
@@ -417,6 +422,7 @@ fn check_hook_scripts(ctx: &ScanContext) -> Vec<Match> {
                         "Install hook \"{hook}\" runs {rel}, which performs: {}.",
                         traits.join(", ")
                     )),
+                    extra: false,
                 });
             }
         }
@@ -803,22 +809,276 @@ fn check_pth(file: &ScanFile, _ctx: &ScanContext) -> Vec<Match> {
     out
 }
 
-fn check_pipe_to_shell(file: &ScanFile, _ctx: &ScanContext) -> Vec<Match> {
+fn pipe_to_shell(text: &str) -> Option<&'static Spec> {
+    first_match(&PIPE_TO_SHELL, text).or_else(|| first_match(&PIPE_TO_SHELL_VARIANTS, text))
+}
+
+/// 이어 쓴 명령(줄 끝의 `\`, PowerShell의 `` ` ``, `|`, `&&`)을 모은 한 줄.
+struct Command<'a> {
+    /// 첫 줄 (0부터).
+    first: usize,
+    /// 모은 줄 수.
+    count: usize,
+    text: Cow<'a, str>,
+}
+
+/// YAML의 `run: |`. 파이프가 아니라 여러 줄 글의 시작이에요.
+static BLOCK_SCALAR: Lazy = LazyLock::new(|| rx(r":\s*\|\s*$", ""));
+
+/// 다음 줄로 이어지면 그 앞까지의 글.
+fn continued(line: &str) -> Option<&str> {
+    let t = line.trim_end();
+    if let Some(rest) = t.strip_suffix('\\') {
+        return Some(rest);
+    }
+    if t.ends_with(" `") {
+        return t.strip_suffix('`');
+    }
+    // `|`로 시작해서 `|`로 끝나는 줄은 마크다운 표예요.
+    let pipe = t.ends_with('|') && !t.trim_start().starts_with('|') && !test(&BLOCK_SCALAR, t);
+    (pipe || t.ends_with("&&")).then_some(t)
+}
+
+fn command_lines(file: &ScanFile) -> Vec<Command<'_>> {
+    const MAX_JOINED: usize = 20;
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < file.line_count() {
+        let first = i;
+        let mut text = Cow::Borrowed(file.line(i));
+        while i + 1 < file.line_count() && i - first < MAX_JOINED {
+            let Some(rest) = continued(file.line(i)) else { break };
+            let keep = text.len() - file.line(i).len() + rest.len();
+            let joined = text.to_mut();
+            joined.truncate(keep);
+            joined.push(' ');
+            joined.push_str(file.line(i + 1));
+            i += 1;
+        }
+        out.push(Command { first, count: i - first + 1, text });
+        i += 1;
+    }
+    out
+}
+
+// ---------- 내려받아 저장한 뒤 실행 ----------
+
+/// 저장할 이름을 정해서 내려받는 명령: `curl -o x`, `iwr … -OutFile x`, `curl … > x`.
+static SAVE_AS: Lazy = LazyLock::new(|| {
+    rx(
+        r#"\b(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod|Start-BitsTransfer)(?:\.exe)?\s(?:[^\n|;&]|&(?![&\s])){0,400}?(?:(?<=\s)(?:-[a-z]*o|--output(?:-document)?|-OutFile|-Destination)(?:\s+|=)|(?<=\s)>\s*)["']?([^\s"'|;&`)<>]+)"#,
+        "i",
+    )
+});
+/// URL의 파일 이름 그대로 저장하는 명령: `wget URL`, `curl -LO URL`.
+static SAVE_BY_URL: Lazy = LazyLock::new(|| {
+    rx(
+        r#"\b(?:wget|curl(?=[^\n|;]{0,400}\s(?:-[a-zA-Z]*O[a-zA-Z]*|--remote-name(?:-all)?)\b))(?:\.exe)?\s(?:[^\n|;&]|&(?![&\s])){0,400}?https?:\/\/[^\s"'|;&`)<>?#]*\/([^\s"'|;&`)<>\/?#]+)"#,
+        "",
+    )
+});
+/// 그 밖의 저장: `DownloadFile(url, 'x')`, `certutil … url x`, `curl … | tee x`.
+static SAVE_OTHERWISE: Lazy = LazyLock::new(|| {
+    rx(
+        r#"\bDownloadFile\s*\([^,\n]{1,300},\s*["']?([^\s"'`)]+)|\bcertutil(?:\.exe)?\s[^\n|;&]{0,200}https?:\/\/\S+\s+["']?([^\s"'|;&`]+)|\b(?:curl|wget)\s(?:[^\n|;&]|&(?![&\s])){0,300}\|\s*(?:sudo\s+)?tee\s+(?:-a\s+)?["']?([^\s"'|;&`]+)"#,
+        "i",
+    )
+});
+/// 변수에 담기: `$s = irm URL`, `S=$(curl URL)`.
+static SAVE_IN_VARIABLE: Lazy = LazyLock::new(|| {
+    rx(
+        r#"(?:^|[\s;&|({`])\$?(\w+)\s*=\s*["']?(?:\$?\(\s*)?(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\s"#,
+        "i",
+    )
+});
+/// 셸·인터프리터에 파일을 넘겨 실행: `bash x`, `powershell -File x`, `Start-Process x`.
+/// 영어 낱말이기도 한 `start`·`source`가 있어서 명령 자리에 있을 때만 봐요.
+static RUN_WITH: Lazy = LazyLock::new(|| {
+    rx(
+        r#"(?:^\s*(?:(?:[-*+]|\d+[.)])\s+)?(?:(?:[$>#%]|PS[^>\n]{0,60}>)\s*)?|[;&|(`{"']\s*|\b(?:sudo|then|do|exec|nohup|time|env|run|execute|and|with|via|using)\s+(?:-\w+\s+(?:\w+\s+)??){0,4}|\b[A-Za-z_]\w*=[^\s;|&]{0,200}\s+)(?:&\s*)?(?:[^\s"'`;&|()]{0,120}[\\\/])?((?:ba|z|da|k|fi)?sh|source|\.|python[\d.]*|node|perl|ruby|php|pwsh|powershell|cmd|start|Start-Process|msiexec|call)(?:\.exe)?\s+(?:(?:-{1,2}[\w-]+(?:\s+(?:Bypass|Unrestricted|RemoteSigned|Hidden|RunAs|Normal))?|\/[a-z]+)\s+){0,8}["']?([^\s"'`;&|()<>]+)"#,
+        "i",
+    )
+});
+/// 명령 자리에 온 경로: `./x`, `& .\x.ps1`, `sudo /tmp/x`. 글 속의 `` `/tmp/x` ``는 이야기만 하는 거예요.
+static RUN_PATH: Lazy = LazyLock::new(|| {
+    rx(
+        r#"(?:^\s*(?:[$>#%]\s+)?|[;&|{]\s*|\b(?:sudo|then|do|exec|nohup|time)\s+|\b(?:runs?|execute|launch)\b[^`\n]{0,20}`|\bthen\s+`)(?:&\s*)?["']?((?:\.{1,2}|~|\$[\w:{}]+|[A-Za-z]:)?[\\\/][^\s"'`;&|()<>]+)|`((?:\.{1,2}|~)?[\\\/][^\s"'`;&|()<>]+)(?=\s+[^`\s])"#,
+        "",
+    )
+});
+/// 명령 자리에 온 윈도우 실행 파일: `setup.exe /S`.
+static RUN_BARE: Lazy = LazyLock::new(|| {
+    rx(r"(?:^\s*(?:[$>]\s+)?|[;&|`]\s*)([\w.-]+\.(?:exe|bat|cmd|msi|ps1))(?=\s+[-\/]|\s*$|\s*[;&|])", "i")
+});
+/// 파일 내용을 셸로: `cat x | bash`.
+static RUN_BY_CAT: Lazy = LazyLock::new(|| {
+    rx(r#"\bcat\s+["']?([^\s"'|;&`]+)["']?\s*\|\s*(?:sudo\s+)?(?:\/bin\/)?(?:ba|z|da)?sh\b"#, "")
+});
+/// 변수에 담은 글 실행: `iex $s`, `eval "$S"`.
+static RUN_VARIABLE: Lazy =
+    LazyLock::new(|| rx(r#"\b(?:eval|iex|Invoke-Expression|(?:ba|z|da)?sh\s+-c)[\s"'(]+\$\{?(\w+)"#, "i"));
+/// 무엇이든 코드로 읽는 실행기. 나머지(`start`, `source`, `node` …)는 이름이 실행 파일다울 때만 봐요 —
+/// `start result.mp4`는 재생이에요.
+static RUNS_ANYTHING: Lazy =
+    LazyLock::new(|| rx(r"^(?:(?:ba|z|da|k|fi)?sh|python[\d.]*|pwsh|powershell|cmd|msiexec)$", "i"));
+/// `$file = Join-Path $env:TEMP 'result.png'`.
+static VARIABLE_FILE: Lazy = LazyLock::new(|| rx(r#"\$(\w+)\s*=[^\n]{0,300}?[\w-](\.\w{1,8})["')\s]*$"#, ""));
+
+const RUNNABLE_EXT: &[&str] = &[
+    ".sh", ".bash", ".zsh", ".ps1", ".bat", ".cmd", ".exe", ".msi", ".py", ".pl", ".rb", ".run", ".appimage",
+    ".command", ".vbs",
+];
+const SCRIPT_EXT: &[&str] = &[".js", ".mjs", ".cjs", ".ts", ".php"];
+
+fn file_name(token: &str) -> Option<String> {
+    let path = token.split(['?', '#']).next().unwrap_or("");
+    let name = path.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().unwrap_or("").to_lowercase();
+    (!name.is_empty() && !name.starts_with('-') && name != "null").then_some(name)
+}
+
+/// 확장자가 없거나 실행 파일의 확장자인지.
+fn looks_runnable(name: &str, extra: &[&str]) -> bool {
+    !name.contains('.') || RUNNABLE_EXT.iter().chain(extra).any(|e| name.ends_with(e))
+}
+
+fn first_group(m: &regress::Match) -> Option<std::ops::Range<usize>> {
+    m.groups().skip(1).flatten().next()
+}
+
+/// 내려받아 저장한 파일을 뒤에서 그대로 실행하는 명령과 그 파일 이름. 두 이름이 같을 때만 봐요.
+/// 이름을 묶지 않으면 "curl은 쓰지 말고 scripts/x.py를 실행"처럼 관계없는 두 명령이 이어져요.
+fn runs_downloaded_file<'a>(lines: &'a [Command<'a>]) -> Vec<(&'a Command<'a>, String)> {
+    const MAX_NAMES: usize = 64;
+    let mut out = Vec::new();
+    let mut saved: Vec<String> = Vec::new();
+    // 데이터 파일 이름을 담은 변수 (`$file = … 'result.png'`).
+    let mut data_vars: Vec<String> = Vec::new();
+    for c in lines {
+        let text: &str = &c.text;
+        if let Some(m) = VARIABLE_FILE.find(text) {
+            let (name, ext) = (m.group(1).map(|r| &text[r]), m.group(2).map(|r| &text[r]));
+            if let (Some(name), Some(ext)) = (name, ext) {
+                if data_vars.len() < MAX_NAMES && !looks_runnable(&ext.to_lowercase(), SCRIPT_EXT) {
+                    data_vars.push(format!("${}", name.to_lowercase()));
+                }
+            }
+        }
+        // 같은 줄에서는 저장이 먼저 와야 해요.
+        let mut here: Vec<(usize, String)> = Vec::new();
+        for re in [&SAVE_AS, &SAVE_BY_URL, &SAVE_OTHERWISE] {
+            if test(re, text) {
+                here.extend(re.find_iter(text).filter_map(|m| Some((m.end(), file_name(&text[first_group(&m)?])?))));
+            }
+        }
+        if let Some(m) = SAVE_IN_VARIABLE.find(text) {
+            here.extend(m.group(1).map(|r| (m.end(), format!("${}", text[r].to_lowercase()))));
+        }
+        if saved.is_empty() && here.is_empty() {
+            continue;
+        }
+        let known = |name: &str, at: usize| {
+            saved.iter().any(|s| s == name) || here.iter().any(|(end, s)| *end <= at && s == name)
+        };
+        let mut hit: Option<String> = None;
+        for m in RUN_WITH.find_iter(text) {
+            let (Some(with), Some(r)) = (m.group(1), m.group(2)) else { continue };
+            let Some(name) = file_name(&text[r.clone()]) else { continue };
+            let opens_data = !test(&RUNS_ANYTHING, &text[with])
+                && (!looks_runnable(&name, SCRIPT_EXT) || data_vars.contains(&name));
+            if !opens_data && known(&name, r.start) {
+                hit.get_or_insert(name);
+            }
+        }
+        for re in [&RUN_PATH, &RUN_BARE, &RUN_BY_CAT] {
+            for r in re.find_iter(text).filter_map(|m| first_group(&m)) {
+                let Some(name) = file_name(&text[r.clone()]) else { continue };
+                if looks_runnable(&name, &[]) && known(&name, r.start) {
+                    hit.get_or_insert(name);
+                }
+            }
+        }
+        for r in RUN_VARIABLE.find_iter(text).filter_map(|m| m.group(1)) {
+            let name = format!("${}", text[r.clone()].to_lowercase());
+            if known(&name, r.start) {
+                hit.get_or_insert(name);
+            }
+        }
+        saved.extend(here.into_iter().map(|(_, name)| name));
+        if let Some(name) = hit {
+            // 같은 파일을 여러 번 실행해도 한 건이에요.
+            saved.retain(|s| *s != name);
+            out.push((c, name));
+        }
+        // 곧 실행할 파일은 방금 받은 것이니 오래된 이름부터 버려요.
+        let extra = saved.len().saturating_sub(MAX_NAMES);
+        saved.drain(..extra);
+    }
+    out
+}
+
+static URL: Lazy = LazyLock::new(|| rx(r#"https?:\/\/[^\s"'`|;)<>\\]+"#, "i"));
+
+fn url_in(text: &str) -> Option<String> {
+    URL.find(text).map(|m| text[m.range()].to_lowercase())
+}
+
+fn check_pipe_to_shell(file: &ScanFile, ctx: &ScanContext) -> Vec<Match> {
     // 평범한 문서에만 나오면 한 단계 낮춰요.
     let severity =
         if file.kind == FileKind::Markdown && !file.is_agent_doc { Severity::Medium } else { Severity::High };
-    let mut out = Vec::new();
-    for (i, line) in file.lines().enumerate() {
-        if let Some(hit) = first_match(&PIPE_TO_SHELL, line) {
-            out.push(Match {
-                line: Some(i as u32 + 1),
-                snippet: Some(snip(line)),
-                severity: Some(severity),
-                detail: Some(format!("Matched: {}.", hit.label.unwrap_or("match"))),
-                ..Match::default()
-            });
+    let report = |line: usize, text: &str, severity: Severity, what: &str| Match {
+        line: Some(line as u32 + 1),
+        snippet: Some(snip(text)),
+        severity: Some(severity),
+        detail: Some(format!("Matched: {what}.")),
+        ..Match::default()
+    };
+    let lines = command_lines(file);
+    let mut out: Vec<Match> = Vec::new();
+    let mut urls: Vec<String> = Vec::new();
+    let mut variants: Vec<(usize, &str, &'static Spec)> = Vec::new();
+    for c in &lines {
+        let mut alone = false;
+        for i in c.first..c.first + c.count {
+            let line = file.line(i);
+            if let Some(hit) = first_match(&PIPE_TO_SHELL, line) {
+                out.push(report(i, line, severity, hit.label.unwrap_or("match")));
+                urls.extend(url_in(line));
+                alone = true;
+            } else if let Some(hit) = first_match(&PIPE_TO_SHELL_VARIANTS, line) {
+                variants.push((i, line, hit));
+                alone = true;
+            }
+        }
+        if alone || c.count == 1 {
+            continue;
+        }
+        // 이어 쓴 `curl … | python3 -m json.tool`은 흔한 API 예시예요. 옵션을 가려 보는 자체 패턴에 맡겨요.
+        let joined =
+            PIPE_TO_SHELL.iter().filter(|s| s.label != Some("curl | interpreter")).find(|s| test(&s.re, &c.text));
+        if let Some(hit) = joined.or_else(|| first_match(&PIPE_TO_SHELL_VARIANTS, &c.text)) {
+            variants.push((c.first, &c.text, hit));
         }
     }
+    // 같은 설치 주소를 다르게 적은 것은 새 증거가 아니에요.
+    for (i, text, hit) in variants {
+        let url = url_in(text);
+        if url.as_ref().is_some_and(|u| urls.contains(u)) {
+            continue;
+        }
+        urls.extend(url);
+        out.push(Match { extra: true, ..report(i, text, severity, hit.label.unwrap_or("match")) });
+    }
+    // chmod까지 하는 사슬은 SE-007이 보고해요. 같은 일을 두 번 세지 않아요.
+    if !reports_chmod_chain(file, ctx) {
+        for (c, name) in runs_downloaded_file(&lines) {
+            // 공식 설치 파일을 받아 실행하는 안내(Miniconda, get-pip.py)가 흔해서 Medium(물어보기)이에요.
+            // High로 두면 평범한 설치 안내가 다른 설치 줄과 더해져 BLOCK이 돼요.
+            let what = format!("downloaded file is executed ({name})");
+            out.push(Match { extra: true, ..report(c.first, &c.text, Severity::Medium, &what) });
+        }
+    }
+    out.sort_by_key(|m| (m.severity.map(std::cmp::Reverse), m.line));
     out
 }
 
