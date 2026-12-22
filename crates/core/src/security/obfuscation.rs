@@ -145,14 +145,23 @@ const NATIVE_EXEC_EXT: &[&str] = &[
 const OPAQUE_EXT: &[&str] =
     &[".pyc", ".pyo", ".pyd", ".wasm", ".jar", ".class", ".node", ".jsc", ".bc", ".o", ".a"];
 
+/// 컴파일된 파일의 확장자인지.
+pub fn is_compiled_name(ext: &str) -> bool {
+    NATIVE_EXEC_EXT.contains(&ext) || OPAQUE_EXT.contains(&ext)
+}
+
+/// 파일 앞부분의 매직 넘버. 짧은 파일은 채워서 봐요.
+pub fn file_magic(head: &[u8]) -> Option<&'static str> {
+    if head.len() >= 64 {
+        return executable_magic(head);
+    }
+    let mut padded = head.to_vec();
+    padded.resize(head.len() + 64, 0);
+    executable_magic(&padded)
+}
+
 fn check_native_binary(file: &ScanFile, _ctx: &ScanContext) -> Vec<Match> {
-    let magic = if file.head.len() >= 64 {
-        executable_magic(&file.head)
-    } else {
-        let mut padded = file.head.clone();
-        padded.resize(file.head.len() + 64, 0);
-        executable_magic(&padded)
-    };
+    let magic = file_magic(&file.head);
     if file.kind != FileKind::Binary {
         return Vec::new();
     }

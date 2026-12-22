@@ -13,9 +13,14 @@
 //! | [`sandbox_escape`] | SE-001…010 | 셸 실행, 넓은 파일 접근, 지속성, 리버스 셸 |
 //! | [`trust_signals`] | TS-001…106 | GitHub·레지스트리 평판 (혼자서는 CAUTION까지만) |
 //!
-//! 정규식은 원본의 JS 패턴을 글자 그대로 쓰고 ECMAScript 호환 엔진(`regress`)으로 읽어요.
+//! 정규식은 원본의 JS 패턴을 쓰고 (끝없는 반복만 길이를 묶었어요) ECMAScript 호환 엔진(`regress`)으로 읽어요.
 //! 원본의 테스트 케이스와 픽스처도 `tests.rs`에 함께 옮겨서 탐지 결과가 같은지 확인해요.
+//!
+//! PI-001 · PI-004 · PI-010 · EX-001…004 · SC-007 · SE-004는 일부러 원본과 다르게 봐요. 원본이 놓치던 우회(줄바꿈,
+//! NUL, 딸린 문서, 한·중·일 문장, 명령 변형)를 더 잡고, 조심하라고 쓴 글은 낮춰요. 이유와 사례는
+//! `tests/regressions.rs`에 있어요.
 
+mod cjk;
 mod decode;
 mod exfiltration;
 mod files;
@@ -52,7 +57,7 @@ use std::path::Path;
 
 /// 옮겨 온 원본 버전. 룰이 바뀌면 올려서, 저장해 둔 검사 결과를 다시 만들게 해요.
 pub const UPSTREAM_VERSION: &str = "0.1.0";
-pub const RULES_VERSION: u32 = 2;
+pub const RULES_VERSION: u32 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -233,6 +238,8 @@ pub struct ScanContext<'a> {
     pub registry: Option<&'a RegistryMeta>,
     /// 지금 시각 (epoch ms). 테스트에서 고정할 수 있어요.
     pub now_ms: i64,
+    /// 거부 목록(`disallowed-tools:`)의 명령을 실행하라고 시키는 문서가 있어요. 그러면 목록도 글로 읽어요.
+    pub runs_denied_tools: bool,
 }
 
 /// 룰이 찾은 한 건 (Finding으로 풀기 전).
@@ -245,6 +252,8 @@ pub struct Match {
     pub severity: Option<Severity>,
     /// 룰 설명 뒤에 붙는 근거.
     pub detail: Option<String>,
+    /// [`Finding::extra`].
+    pub extra: bool,
 }
 
 /// 룰의 설명 (영어 원문). 한국어는 [`l10n`]에 있어요.
@@ -326,6 +335,10 @@ pub struct Finding {
     /// 이 건에만 해당하는 근거 (어떤 패턴이 걸렸는지). 설명을 다른 언어로 바꿀 때 따로 써요.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+    /// 원본(mcp-firewall)이 못 보던 글에서 찾은 건 (이어 붙인 줄, 한·중·일 문장, 딸린 문서, 명령 변형).
+    /// 점수를 매길 때만 써요 ([`verdict::assess`]).
+    #[serde(skip)]
+    pub extra: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -382,8 +395,13 @@ pub fn now_ms() -> i64 {
 
 /// 순수 분석: 읽어 둔 파일에 모든 엔진을 돌려요.
 pub fn analyze(input: &AnalysisInput) -> (Vec<Finding>, Vec<EngineStatus>) {
-    let ctx =
-        ScanContext { files: input.files, github: input.github, registry: input.registry, now_ms: input.now_ms };
+    let ctx = ScanContext {
+        files: input.files,
+        github: input.github,
+        registry: input.registry,
+        now_ms: input.now_ms,
+        runs_denied_tools: files::runs_denied_tools(input.files),
+    };
     let mut findings = Vec::new();
     let mut statuses = Vec::new();
     for engine in engines() {

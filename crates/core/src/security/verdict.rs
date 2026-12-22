@@ -62,7 +62,14 @@ pub fn assess(findings: &[Finding]) -> Assessment {
         findings.iter().any(|f| f.category != Category::TrustSignals && f.severity == Severity::Critical);
     let has_medium = findings.iter().any(|f| f.severity >= Severity::Medium);
 
-    if has_critical || technical_score >= BLOCK_THRESHOLD as f64 {
+    // 원본이 못 보던 글에서 찾은 건은 물어보게 하지만, 평범한 설치 줄과 더해지거나 여러 번 나와도 BLOCK이 되지는
+    // 않아요. 그 자체로 분명할 때(critical, 또는 무시하라는 지시와 숨기라는 지시가 같이 있을 때)만 막아요.
+    let known = findings.iter().filter(|f| f.category != Category::TrustSignals && !f.extra);
+    let ordered = |rule: &str| {
+        findings.iter().any(|f| f.extra && f.rule_id == rule && f.severity >= Severity::High)
+    };
+    let hides_an_override = ordered("PI-001") && ordered("PI-004");
+    if has_critical || hides_an_override || score_of(known) >= BLOCK_THRESHOLD as f64 {
         return Assessment { verdict: Verdict::Block, score: raw.clamp(BLOCK_THRESHOLD, 100) };
     }
     if has_medium || raw >= CAUTION_THRESHOLD {

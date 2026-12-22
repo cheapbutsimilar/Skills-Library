@@ -29,6 +29,7 @@ pub fn to_finding(meta: &RuleMeta, m: Match, file: Option<&ScanFile>) -> Finding
         description,
         remediation: meta.remediation.to_string(),
         detail: m.detail,
+        extra: m.extra,
     }
 }
 

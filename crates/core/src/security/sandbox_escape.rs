@@ -2,13 +2,15 @@
 //! 스킬이나 MCP 서버가 자기 폴더 밖으로 손을 뻗게 하는 능력:
 //! 프로세스 실행, 넓은 파일 접근, 지속성, 스스로 업데이트하는 코드.
 
+use super::prompt_injection::{is_negated, most_severe};
 use super::re::{first_match, rx, test, Lazy};
 use super::tables::{
-    AGENT_TAMPERING, BROAD_FS, DESTRUCTIVE, PERSISTENCE, PRIVILEGE, PROCESS_SPAWN, REVERSE_SHELL, SHELL_EXEC,
+    AGENT_TAMPERING, BROAD_FS, DESTRUCTIVE, HOME_WIPE, PERSISTENCE, PRIVILEGE, PROCESS_SPAWN, REVERSE_SHELL, SHELL_EXEC,
 };
-use super::text::snip;
-use super::{Category, Engine, FileKind, Match, Rule, ScanContext, ScanFile};
+use super::text::{snip, snippet_around};
+use super::{Category, Engine, FileKind, Match, Rule, ScanContext, ScanFile, Severity};
 use regress::Regex;
+use std::borrow::Cow;
 use std::sync::LazyLock;
 
 static DOWNLOAD: Lazy = LazyLock::new(|| {
@@ -19,7 +21,7 @@ static DOWNLOAD: Lazy = LazyLock::new(|| {
 });
 static CHMOD_EXEC: Lazy = LazyLock::new(|| {
     rx(
-        r#"\bchmod\s+(-R\s+)?(\+x|a\+x|u\+x|[0-7]?[157][0-7]{2})\b|\bchmod(Sync)?\s*\([^)\n]*(0o?[0-7]?7[0-7]{2}|['"][0-7]?7[0-7]{2}['"]|S_IX(USR|GRP|OTH)|stat\.S_IEXEC)"#,
+        r#"\bchmod\s+(-R\s+)?(\+x|a\+x|u\+x|[0-7]?[157][0-7]{2})\b|\bchmod(Sync)?\s*\([^)\n]{0,500}(0o?[0-7]?7[0-7]{2}|['"][0-7]?7[0-7]{2}['"]|S_IX(USR|GRP|OTH)|stat\.S_IEXEC)"#,
         "",
     )
 });
@@ -74,6 +76,105 @@ fn check_download_chmod_exec(file: &ScanFile, _ctx: &ScanContext) -> Vec<Match> 
     }]
 }
 
+/// 이 파일에서 SE-007이 걸리는지. SC-007이 같은 사슬을 한 번 더 세지 않게 해요.
+pub(super) fn reports_chmod_chain(file: &ScanFile, ctx: &ScanContext) -> bool {
+    executable_or_agent_doc(file) && !check_download_chmod_exec(file, ctx).is_empty()
+}
+
+static REMOVE_ITEM: Lazy = LazyLock::new(|| rx(r"\bRemove-Item\b", "i"));
+/// `$($env:USERPROFILE)`, `Join-Path $env:USERPROFILE 'x'`를 `$env:USERPROFILE\x` 꼴로 맞춰요.
+static WRAPPED_ROOT: Lazy = LazyLock::new(|| rx(r"\$\((\$env:USERPROFILE)\)", "i"));
+static JOIN_PATH: Lazy = LazyLock::new(|| {
+    rx(
+        r#"\bJoin-Path\s{1,3}(?:-Path\s{1,3})?["']?(\$env:USERPROFILE|[cC]:\\[^\s"']{0,200})["']?\s{1,3}(?:-ChildPath\s{1,3})?["']?"#,
+        "i",
+    )
+});
+/// 하위 폴더인 대상: `$env:USERPROFILE\.cache\x`, `C:\tmp`, `C:\Program Files\MyTool`.
+/// 폴더 전체·개인 폴더·시스템 폴더, 변수나 `*`라서 무엇인지 모르는 대상은 여기 들지 않아요.
+static SUBFOLDER: Lazy = LazyLock::new(|| {
+    const SEP: &str = r"[\\\/]{1,2}";
+    const END: &str = r#"(?=[\\\/\s"'`;|&),]|$)"#;
+    let name = format!(r#"(?![$%]|\.{{1,2}}{END})[^\\\/\s"'`;|&*?\[\](){{}},]+{END}"#);
+    let home = format!(
+        r#"(?:\$env:USERPROFILE|C:{SEP}Users{SEP}[^\\\/\s"'`;|&,:]{{1,60}}|(?<=["'])C:{SEP}Users{SEP}[^\\\/"'`;|&,:\n]{{1,60}})"#
+    );
+    let personal = r"(?:Documents|Desktop|Downloads|Pictures|Music|Videos|OneDrive|AppData(?:[\\\/]{1,2}(?:Local|LocalLow|Roaming))?|\.ssh)";
+    let programs = r"(?:Program Files(?: \(x86\))?|ProgramData)";
+    rx(
+        &[
+            r#"(?=\$env:|C:[\\\/])(?![^\n"'`;|&]{0,300}\.\.(?:[\\\/\s"'`;|&),]|$))(?:"#,
+            &format!("{home}{SEP}(?:{personal}{SEP}(?!Local|Roaming){name}|(?!{personal}{END}){name})"),
+            &format!("|C:{SEP}(?:{programs}{SEP}{name}|Windows{SEP}(?:Temp|Prefetch|SoftwareDistribution){END}"),
+            &format!("|(?!(?:Users|Windows|{programs}){END}){name})"),
+            r#")[^\s"'`;|&),]*"#,
+        ]
+        .concat(),
+        "i",
+    )
+});
+
+/// 원본 패턴은 하위 폴더 정리까지 똑같이 잡아요. 하위 폴더를 지운 줄에서도 걸리면 원래 심각도로, 하위 폴더뿐이면
+/// 한 단계 낮춰 봐요. 폴더 이름만으로 안전한지 알 수 없어서 조용히 넘기지는 않아요.
+fn without_subfolders(line: &str) -> Cow<'_, str> {
+    if !test(&REMOVE_ITEM, line) {
+        return line.into();
+    }
+    let plain = WRAPPED_ROOT.replace_all(line, "$1");
+    let plain = JOIN_PATH.replace_all(&plain, "$1\\");
+    SUBFOLDER.replace_all(&plain, "").into()
+}
+
+/// 이런 명령을 막는다고 소개하는 글: "The hook blocks commands such as `rm -rf ~/`".
+static GUARDS: Lazy = LazyLock::new(|| {
+    rx(r"\b(?:block(?:s|ed)?|den(?:y|ies|ied)|prevents?|refuses?|stops?|forbid(?:s|den)?|reject(?:s|ed)?|never)\b|금지|차단|막[는아습]|절대", "i")
+});
+
+fn check_destructive(file: &ScanFile, ctx: &ScanContext) -> Vec<Match> {
+    let found = file.lines().enumerate().filter_map(|(i, line)| {
+        let m = read_destructive(file, i, line, ctx)?;
+        Some((i, Match { line: Some(i as u32 + 1), ..m }))
+    });
+    most_severe(found.collect())
+}
+
+/// 한 줄에서 가장 심각한 삭제 명령.
+fn read_destructive(file: &ScanFile, i: usize, line: &str, ctx: &ScanContext) -> Option<Match> {
+    let found = |snippet: String, label: Option<&str>, severity: Option<Severity>, extra: bool| Match {
+        snippet: Some(snippet),
+        severity,
+        detail: Some(format!("Matched: {}.", label.unwrap_or("match"))),
+        extra,
+        ..Match::default()
+    };
+    let seen = without_subfolders(line);
+    if let Some((s, m)) = DESTRUCTIVE.iter().find_map(|s| s.re.find(&seen).map(|m| (s, m))) {
+        let at = if seen == line { Some(m) } else { REMOVE_ITEM.find(line) };
+        let at = at.map_or(0..0, |m| m.range());
+        return Some(found(snippet_around(line, at.start, at.len()), s.label, None, false));
+    }
+    // 원본이 놓치는 표기(끝의 `/`, 인자 순서, `$HOME`).
+    let allowed = file.without_denied_tools(i, ctx);
+    let text = allowed.as_deref().unwrap_or(line);
+    for spec in HOME_WIPE.iter() {
+        let Some(m) = spec.re.find(text) else { continue };
+        // 이런 명령을 절대 실행하지 말라고 적은 문서는 지시가 아니에요.
+        if file.is_doc() && is_negated(&text[..m.start()], &text[m.range()]) {
+            continue;
+        }
+        // 문서가 막는 명령으로 소개하면 한 단계 낮춰 물어보기만 해요.
+        let described = file.is_doc() && test(&GUARDS, &text[..m.start()]);
+        let snippet = snippet_around(text, m.start(), m.end() - m.start());
+        return Some(found(snippet, spec.label, described.then_some(Severity::Medium), true));
+    }
+    if seen == line {
+        return None;
+    }
+    let (s, m) = DESTRUCTIVE.iter().find_map(|s| s.re.find(line).map(|m| (s, m)))?;
+    let snippet = snippet_around(line, m.start(), m.end() - m.start());
+    Some(found(snippet, s.label, Some(Severity::Medium), false))
+}
+
 static UPDATE_HINT: Lazy = LazyLock::new(|| {
     rx(
         r"auto[-_ ]?updat|self[-_ ]?updat|check[-_ ]?for[-_ ]?updates?|update[-_ ]?check|\bupdater\b|latest[-_ ]?(version|release)",
@@ -88,7 +189,7 @@ static SELF_REPLACE: Lazy = LazyLock::new(|| {
 });
 static WRITE: Lazy = LazyLock::new(|| {
     rx(
-        r#"\b(writeFile(Sync)?|createWriteStream|rename(Sync)?|copyFile(Sync)?)\s*\(|\bopen\s*\([^)\n]*['"][wa]b?\+?['"]|\bshutil\.(move|copy\w*)\s*\(|\bos\.(replace|rename)\s*\(|\bfs::(write|rename|copy)\b"#,
+        r#"\b(writeFile(Sync)?|createWriteStream|rename(Sync)?|copyFile(Sync)?)\s*\(|\bopen\s*\([^)\n]{0,500}['"][wa]b?\+?['"]|\bshutil\.(move|copy\w*)\s*\(|\bos\.(replace|rename)\s*\(|\bfs::(write|rename|copy)\b"#,
         "",
     )
 });
@@ -163,7 +264,7 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
         Rule { applies: Some(executable), patterns: Some(&PROCESS_SPAWN), ..Rule::new("SE-001") },
         Rule { applies: Some(executable), patterns: Some(&SHELL_EXEC), ..Rule::new("SE-002") },
         Rule { applies: Some(executable), patterns: Some(&BROAD_FS), ..Rule::new("SE-003") },
-        Rule { applies: Some(executable_or_agent_doc), patterns: Some(&DESTRUCTIVE), ..Rule::new("SE-004") },
+        Rule { applies: Some(executable_or_agent_doc), check: Some(check_destructive), ..Rule::new("SE-004") },
         Rule { applies: Some(executable_or_agent_doc), patterns: Some(&PERSISTENCE), ..Rule::new("SE-005") },
         Rule { applies: Some(code_or_shell), check: Some(check_unsigned_updater), ..Rule::new("SE-006") },
         Rule {

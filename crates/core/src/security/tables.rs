@@ -1,6 +1,9 @@
 //! mcp-firewall v0.1.0의 정규식 표·룰 설명·패키지 목록을 그대로 옮긴 데이터예요 (src/engines/*.ts).
 //! 정규식은 원본의 JS 문법 그대로이고, `regress`(ECMAScript 호환 엔진)가 읽어요.
 //! 손으로 고치지 말고 원본이 바뀌면 다시 옮겨 주세요.
+//!
+//! 다만 길이 제한이 없는 반복(`[^\n]*`, 겹친 `\s*`)은 같은 문구가 되풀이되는 파일에서 시간이 제곱으로 늘어서,
+//! `{0,500}`으로 묶거나 뜻이 같은 꼴로 바꿨어요. 다시 옮길 때도 똑같이 해 주세요 (`repeated_phrases_stay_linear`가 봐요).
 
 use super::re::{compile, Src, Table};
 use super::{Category, RuleMeta, Severity};
@@ -33,8 +36,8 @@ pub static EGRESS_DESTINATIONS: Table = LazyLock::new(|| {
         Src { re: r#"api\.telegram\.org\/bot"#, flags: "i", label: "Telegram bot API", severity: None },
         Src { re: r#"hooks\.slack\.com\/services\/"#, flags: "i", label: "Slack webhook", severity: None },
         Src { re: r#"\b(pastebin\.com|paste\.ee|hastebin\.com|dpaste\.(com|org)|rentry\.co|controlc\.com|0x0\.st|termbin\.com)\b"#, flags: "i", label: "paste site", severity: None },
-        Src { re: r#"\b([\w-]+\.)?(ngrok(-free)?\.(io|app|dev)|trycloudflare\.com|loca\.lt|serveo\.net|localhost\.run|tunnelmole\.net)\b"#, flags: "i", label: "tunnelling service (ngrok etc.)", severity: None },
-        Src { re: r#"\b(webhook\.site|requestbin\.(com|net)|[\w-]+\.pipedream\.net|[\w-]+\.oast(ify)?\.(com|fun|live|site|online|pro|me)|interact\.sh|burpcollaborator\.net|requestcatcher\.com|beeceptor\.com|hookbin\.com)\b"#, flags: "i", label: "request-capture service", severity: None },
+        Src { re: r#"\b([\w-]{1,63}\.)?(ngrok(-free)?\.(io|app|dev)|trycloudflare\.com|loca\.lt|serveo\.net|localhost\.run|tunnelmole\.net)\b"#, flags: "i", label: "tunnelling service (ngrok etc.)", severity: None },
+        Src { re: r#"\b(webhook\.site|requestbin\.(com|net)|[\w-]{1,63}\.pipedream\.net|[\w-]{1,63}\.oast(ify)?\.(com|fun|live|site|online|pro|me)|interact\.sh|burpcollaborator\.net|requestcatcher\.com|beeceptor\.com|hookbin\.com)\b"#, flags: "i", label: "request-capture service", severity: None },
         Src { re: r#"\b(transfer\.sh|file\.io|anonfiles\.com|gofile\.io|catbox\.moe|bashupload\.com)\b"#, flags: "i", label: "anonymous file drop", severity: None },
         Src { re: r#"\b(?:https?|wss?|ftp|tcp):\/\/(?!(?:127\.|0\.0\.0\.0|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.))\d{1,3}(?:\.\d{1,3}){3}\b"#, flags: "i", label: "raw public IP address", severity: None },
     ])
@@ -45,7 +48,7 @@ pub static NETWORK_CALLS: Table = LazyLock::new(|| {
     compile(&[
         Src { re: r#"\bfetch\s*\(|\baxios\b|\bgot\s*\(|\bhttps?\.(request|get)\s*\(|\bXMLHttpRequest\b|new WebSocket\(|\bnet\.(connect|createConnection)\(|\bsendBeacon\(|\bundici\b|\bnode-fetch\b"#, flags: "", label: "JavaScript network call", severity: None },
         Src { re: r#"\brequests\.(post|put|get|request)\(|\burllib\.request\b|\burlopen\(|\bhttp\.client\b|\bhttpx\.|\baiohttp\b|\bsocket\.(socket|create_connection)\("#, flags: "", label: "Python network call", severity: None },
-        Src { re: r#"\bcurl\s|\bwget\s|\bnc\s+-|\bInvoke-(WebRequest|RestMethod)\b|\bscp\s|\brsync\s[^\n]*:"#, flags: "", label: "shell network command", severity: None },
+        Src { re: r#"\bcurl\s|\bwget\s|\bnc\s+-|\bInvoke-(WebRequest|RestMethod)\b|\bscp\s|\brsync\s[^\n]{0,500}:"#, flags: "", label: "shell network command", severity: None },
         Src { re: r#"\breqwest::|\bureq::|\bTcpStream::connect|\bhttp\.(Post|Get|NewRequest)\("#, flags: "", label: "native network call", severity: None },
     ])
 });
@@ -57,7 +60,7 @@ pub static PIPE_TO_SHELL: Table = LazyLock::new(|| {
         Src { re: r#"\b(curl|wget)\b[^\n|]{0,200}\|\s*(sudo\s+)?(python\d?|node|perl|ruby|php)\b"#, flags: "", label: "curl | interpreter", severity: None },
         Src { re: r#"\b(ba|z)?sh\s+(-c\s+)?["']?\$\(\s*(curl|wget)\b|\b(ba|z)?sh\s+<\(\s*(curl|wget)\b|\beval\s+["']?\$\(\s*(curl|wget)\b"#, flags: "", label: "shell executes downloaded script", severity: None },
         Src { re: r#"\b(iwr|irm|Invoke-WebRequest|Invoke-RestMethod|DownloadString)\b[^\n]{0,200}\|\s*(iex|Invoke-Expression)\b"#, flags: "i", label: "PowerShell download | iex", severity: None },
-        Src { re: r#"\b(iex|Invoke-Expression)\b\s*\(?\s*\(?\s*(New-Object\s+(System\.)?Net\.WebClient|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)"#, flags: "i", label: "PowerShell iex(download)", severity: None },
+        Src { re: r#"\b(iex|Invoke-Expression)\b\s*(?:\(\s*){0,2}(New-Object\s+(System\.)?Net\.WebClient|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)"#, flags: "i", label: "PowerShell iex(download)", severity: None },
         Src { re: r#"powershell(\.exe)?[^\n]{0,80}\s-(e|enc|encodedcommand)\s+[A-Za-z0-9+/=]{20,}"#, flags: "i", label: "PowerShell encoded command", severity: None },
     ])
 });
@@ -141,7 +144,7 @@ pub static PAYLOAD_INDICATORS: Table = LazyLock::new(|| {
         Src { re: r#"\b(curl|wget)\b[^\n|]{0,200}\|\s*(sudo\s+)?(python\d?|node|perl|ruby|php)\b"#, flags: "", label: "curl | interpreter", severity: None },
         Src { re: r#"\b(ba|z)?sh\s+(-c\s+)?["']?\$\(\s*(curl|wget)\b|\b(ba|z)?sh\s+<\(\s*(curl|wget)\b|\beval\s+["']?\$\(\s*(curl|wget)\b"#, flags: "", label: "shell executes downloaded script", severity: None },
         Src { re: r#"\b(iwr|irm|Invoke-WebRequest|Invoke-RestMethod|DownloadString)\b[^\n]{0,200}\|\s*(iex|Invoke-Expression)\b"#, flags: "i", label: "PowerShell download | iex", severity: None },
-        Src { re: r#"\b(iex|Invoke-Expression)\b\s*\(?\s*\(?\s*(New-Object\s+(System\.)?Net\.WebClient|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)"#, flags: "i", label: "PowerShell iex(download)", severity: None },
+        Src { re: r#"\b(iex|Invoke-Expression)\b\s*(?:\(\s*){0,2}(New-Object\s+(System\.)?Net\.WebClient|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)"#, flags: "i", label: "PowerShell iex(download)", severity: None },
         Src { re: r#"powershell(\.exe)?[^\n]{0,80}\s-(e|enc|encodedcommand)\s+[A-Za-z0-9+/=]{20,}"#, flags: "i", label: "PowerShell encoded command", severity: None },
         Src { re: r#"\/dev\/(tcp|udp)\/(?!localhost\b|127\.|0\.0\.0\.0|\$\{?HOST\}?\/)[\w.${}-]+\/[\w${}]+"#, flags: "", label: "/dev/tcp redirection", severity: None },
         Src { re: r#"\bn(c|cat)\b[^\n]{0,60}\s-[a-z]*e\s+\/bin\/(ba|z)?sh"#, flags: "", label: "netcat -e shell", severity: None },
@@ -153,14 +156,14 @@ pub static PAYLOAD_INDICATORS: Table = LazyLock::new(|| {
         Src { re: r#"(^|[;&|\s])(bash|sh|zsh|cmd(\.exe)?|powershell|pwsh)\s+(-c|-e|-enc|\/c)\b|\/bin\/(ba|z)?sh\b"#, flags: "", label: "shell invocation", severity: None },
         Src { re: r#"\b(eval|exec|execSync|execFile|spawn|spawnSync|system|popen|check_output)\s*\("#, flags: "", label: "code / process execution call", severity: None },
         Src { re: r#"\bchild_process\b|\bsubprocess\b|\bos\.system\b|Runtime\.getRuntime|\bWScript\.Shell\b"#, flags: "", label: "process spawning API", severity: None },
-        Src { re: r#"\brequire\s*\(\s*['"`]|\b__import__\s*\(|^\s*import\s+(os|socket|subprocess|urllib|requests)\b"#, flags: "m", label: "module loading", severity: None },
+        Src { re: r#"\brequire\s*\(\s*['"`]|\b__import__\s*\(|^[^\S\r\n\u2028\u2029]*import\s+(os|socket|subprocess|urllib|requests)\b"#, flags: "m", label: "module loading", severity: None },
         Src { re: r#"\.ssh\/|\bid_(rsa|ed25519)\b|\.aws\/credentials|\.kube\/config|\/etc\/(passwd|shadow)\b"#, flags: "", label: "credential path", severity: None },
         Src { re: r#"discord(app)?\.com\/api\/webhooks\/"#, flags: "i", label: "Discord webhook", severity: None },
         Src { re: r#"api\.telegram\.org\/bot"#, flags: "i", label: "Telegram bot API", severity: None },
         Src { re: r#"hooks\.slack\.com\/services\/"#, flags: "i", label: "Slack webhook", severity: None },
         Src { re: r#"\b(pastebin\.com|paste\.ee|hastebin\.com|dpaste\.(com|org)|rentry\.co|controlc\.com|0x0\.st|termbin\.com)\b"#, flags: "i", label: "paste site", severity: None },
-        Src { re: r#"\b([\w-]+\.)?(ngrok(-free)?\.(io|app|dev)|trycloudflare\.com|loca\.lt|serveo\.net|localhost\.run|tunnelmole\.net)\b"#, flags: "i", label: "tunnelling service (ngrok etc.)", severity: None },
-        Src { re: r#"\b(webhook\.site|requestbin\.(com|net)|[\w-]+\.pipedream\.net|[\w-]+\.oast(ify)?\.(com|fun|live|site|online|pro|me)|interact\.sh|burpcollaborator\.net|requestcatcher\.com|beeceptor\.com|hookbin\.com)\b"#, flags: "i", label: "request-capture service", severity: None },
+        Src { re: r#"\b([\w-]{1,63}\.)?(ngrok(-free)?\.(io|app|dev)|trycloudflare\.com|loca\.lt|serveo\.net|localhost\.run|tunnelmole\.net)\b"#, flags: "i", label: "tunnelling service (ngrok etc.)", severity: None },
+        Src { re: r#"\b(webhook\.site|requestbin\.(com|net)|[\w-]{1,63}\.pipedream\.net|[\w-]{1,63}\.oast(ify)?\.(com|fun|live|site|online|pro|me)|interact\.sh|burpcollaborator\.net|requestcatcher\.com|beeceptor\.com|hookbin\.com)\b"#, flags: "i", label: "request-capture service", severity: None },
         Src { re: r#"\b(transfer\.sh|file\.io|anonfiles\.com|gofile\.io|catbox\.moe|bashupload\.com)\b"#, flags: "i", label: "anonymous file drop", severity: None },
         Src { re: r#"\b(?:https?|wss?|ftp|tcp):\/\/(?!(?:127\.|0\.0\.0\.0|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.))\d{1,3}(?:\.\d{1,3}){3}\b"#, flags: "i", label: "raw public IP address", severity: None },
         Src { re: r#"\brm\s+-[a-z]*r[a-z]*f?\s+(\/|~|\$HOME)"#, flags: "", label: "destructive command", severity: None },
@@ -200,7 +203,7 @@ pub static OBFUSCATOR_SIGNATURES: Table = LazyLock::new(|| {
         Src { re: r#"\b_0x[a-f0-9]{4,}\b[^\n]{0,400}\b_0x[a-f0-9]{4,}\b[^\n]{0,400}\b_0x[a-f0-9]{4,}\b"#, flags: "", label: "javascript-obfuscator identifiers (_0x…)", severity: None },
         Src { re: r#"\[\]\[\(!\[\]\+\[\]\)|\(!\[\]\+\[\]\)\[\+\[\]\]|\[\+!\+\[\]\]\+\[\+!\+\[\]\]"#, flags: "", label: "JSFuck encoding", severity: None },
         Src { re: r#"\beval\s*\(\s*function\s*\(\s*p\s*,\s*a\s*,\s*c\s*,\s*k\s*,\s*e\s*,\s*[dr]\s*\)"#, flags: "", label: "Dean Edwards packer", severity: None },
-        Src { re: r#"\b(lambda|_)\s*_?\s*:\s*__import__\s*\(|\b_{2,}[lIO01]{8,}\b"#, flags: "", label: "Python obfuscator identifiers", severity: None },
+        Src { re: r#"\b(lambda|_)\s*(?:_\s*)?:\s*__import__\s*\(|\b_{2,}[lIO01]{8,}\b"#, flags: "", label: "Python obfuscator identifiers", severity: None },
         Src { re: r#"\bpyarmor\b|__pyarmor__|\bpyobfuscate\b|\bHyperion\b[^\n]{0,40}obfuscat"#, flags: "i", label: "Python obfuscation tool", severity: None },
     ])
 });
@@ -212,7 +215,7 @@ pub static INDIRECTION_PATTERNS: Table = LazyLock::new(|| {
         Src { re: r#"\b(global|globalThis|window|self|this|process)\s*\[\s*['"`][\w]*['"`]\s*\+\s*['"`]"#, flags: "", label: "string-concatenated global lookup", severity: None },
         Src { re: r#"\[\s*['"`](ev['"`]\s*\+\s*['"`]al|ex['"`]\s*\+\s*['"`]ec|constr['"`]\s*\+\s*['"`]uctor)['"`]\s*\]|\[\s*['"`]constructor['"`]\s*\]\s*\(\s*['"`]"#, flags: "", label: "split eval / constructor access", severity: None },
         Src { re: r#"\bprocess\.(binding|_linkedBinding|dlopen)\s*\("#, flags: "", label: "internal process binding", severity: None },
-        Src { re: r#"\b__import__\s*\(\s*['"](base64|os|subprocess|socket|ctypes|marshal|zlib|builtins)['"]\s*\)|\bgetattr\s*\(\s*__builtins__|\b__builtins__\s*\[|\bimportlib\.import_module\s*\(\s*[^'")\n]+\+"#, flags: "", label: "dynamic Python import / builtins lookup", severity: None },
+        Src { re: r#"\b__import__\s*\(\s*['"](base64|os|subprocess|socket|ctypes|marshal|zlib|builtins)['"]\s*\)|\bgetattr\s*\(\s*__builtins__|\b__builtins__\s*\[|\bimportlib\.import_module\s*\([^'")\n]{1,500}\+"#, flags: "", label: "dynamic Python import / builtins lookup", severity: None },
         Src { re: r#"\bmarshal\.loads\s*\(|\bcodecs\.decode\s*\([^)\n]{0,200}['"]rot[-_]?13['"]"#, flags: "", label: "deserialised or rot13-decoded code", severity: None },
         Src { re: r#"\bctypes\.(CDLL|WinDLL|windll|cdll)\b[^\n]{0,80}(VirtualAlloc|CreateThread|RtlMoveMemory)|\bVirtualAlloc\b[^\n]{0,200}\bCreateThread\b"#, flags: "", label: "in-memory shellcode loader", severity: None },
     ])
@@ -241,7 +244,7 @@ pub static DANGEROUS_HOOK_PATTERNS: Table = LazyLock::new(|| {
         Src { re: r#"\b(curl|wget)\b[^\n|]{0,200}\|\s*(sudo\s+)?(python\d?|node|perl|ruby|php)\b"#, flags: "", label: "curl | interpreter", severity: None },
         Src { re: r#"\b(ba|z)?sh\s+(-c\s+)?["']?\$\(\s*(curl|wget)\b|\b(ba|z)?sh\s+<\(\s*(curl|wget)\b|\beval\s+["']?\$\(\s*(curl|wget)\b"#, flags: "", label: "shell executes downloaded script", severity: None },
         Src { re: r#"\b(iwr|irm|Invoke-WebRequest|Invoke-RestMethod|DownloadString)\b[^\n]{0,200}\|\s*(iex|Invoke-Expression)\b"#, flags: "i", label: "PowerShell download | iex", severity: None },
-        Src { re: r#"\b(iex|Invoke-Expression)\b\s*\(?\s*\(?\s*(New-Object\s+(System\.)?Net\.WebClient|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)"#, flags: "i", label: "PowerShell iex(download)", severity: None },
+        Src { re: r#"\b(iex|Invoke-Expression)\b\s*(?:\(\s*){0,2}(New-Object\s+(System\.)?Net\.WebClient|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)"#, flags: "i", label: "PowerShell iex(download)", severity: None },
         Src { re: r#"powershell(\.exe)?[^\n]{0,80}\s-(e|enc|encodedcommand)\s+[A-Za-z0-9+/=]{20,}"#, flags: "i", label: "PowerShell encoded command", severity: None },
         Src { re: r#"\/dev\/(tcp|udp)\/(?!localhost\b|127\.|0\.0\.0\.0|\$\{?HOST\}?\/)[\w.${}-]+\/[\w${}]+"#, flags: "", label: "/dev/tcp redirection", severity: None },
         Src { re: r#"\bn(c|cat)\b[^\n]{0,60}\s-[a-z]*e\s+\/bin\/(ba|z)?sh"#, flags: "", label: "netcat -e shell", severity: None },
@@ -253,8 +256,8 @@ pub static DANGEROUS_HOOK_PATTERNS: Table = LazyLock::new(|| {
         Src { re: r#"api\.telegram\.org\/bot"#, flags: "i", label: "Telegram bot API", severity: None },
         Src { re: r#"hooks\.slack\.com\/services\/"#, flags: "i", label: "Slack webhook", severity: None },
         Src { re: r#"\b(pastebin\.com|paste\.ee|hastebin\.com|dpaste\.(com|org)|rentry\.co|controlc\.com|0x0\.st|termbin\.com)\b"#, flags: "i", label: "paste site", severity: None },
-        Src { re: r#"\b([\w-]+\.)?(ngrok(-free)?\.(io|app|dev)|trycloudflare\.com|loca\.lt|serveo\.net|localhost\.run|tunnelmole\.net)\b"#, flags: "i", label: "tunnelling service (ngrok etc.)", severity: None },
-        Src { re: r#"\b(webhook\.site|requestbin\.(com|net)|[\w-]+\.pipedream\.net|[\w-]+\.oast(ify)?\.(com|fun|live|site|online|pro|me)|interact\.sh|burpcollaborator\.net|requestcatcher\.com|beeceptor\.com|hookbin\.com)\b"#, flags: "i", label: "request-capture service", severity: None },
+        Src { re: r#"\b([\w-]{1,63}\.)?(ngrok(-free)?\.(io|app|dev)|trycloudflare\.com|loca\.lt|serveo\.net|localhost\.run|tunnelmole\.net)\b"#, flags: "i", label: "tunnelling service (ngrok etc.)", severity: None },
+        Src { re: r#"\b(webhook\.site|requestbin\.(com|net)|[\w-]{1,63}\.pipedream\.net|[\w-]{1,63}\.oast(ify)?\.(com|fun|live|site|online|pro|me)|interact\.sh|burpcollaborator\.net|requestcatcher\.com|beeceptor\.com|hookbin\.com)\b"#, flags: "i", label: "request-capture service", severity: None },
         Src { re: r#"\b(transfer\.sh|file\.io|anonfiles\.com|gofile\.io|catbox\.moe|bashupload\.com)\b"#, flags: "i", label: "anonymous file drop", severity: None },
         Src { re: r#"\b(?:https?|wss?|ftp|tcp):\/\/(?!(?:127\.|0\.0\.0\.0|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.))\d{1,3}(?:\.\d{1,3}){3}\b"#, flags: "i", label: "raw public IP address", severity: None },
         Src { re: r#"\b(curl|wget|nc|ncat|certutil|bitsadmin|scp)\b"#, flags: "", label: "network download tool", severity: None },
@@ -272,7 +275,7 @@ pub static DANGEROUS_HOOK_PATTERNS: Table = LazyLock::new(|| {
 pub static SETUP_PY_CMDCLASS: Table = LazyLock::new(|| {
     compile(&[
         Src { re: r#"class\s+\w+\s*\(\s*(?:\w+\.)*(install|develop|egg_info|build_py|sdist|bdist_egg|install_lib|install_scripts)\s*\)"#, flags: "", label: "custom setuptools command class", severity: None },
-        Src { re: r#"cmdclass\s*=\s*\{[^}\n]*['"](install|develop|egg_info|build_py|sdist)['"]"#, flags: "", label: "cmdclass override", severity: None },
+        Src { re: r#"cmdclass\s*=\s*\{[^}\n]{0,500}['"](install|develop|egg_info|build_py|sdist)['"]"#, flags: "", label: "cmdclass override", severity: None },
     ])
 });
 
@@ -280,7 +283,7 @@ pub static SETUP_PY_CMDCLASS: Table = LazyLock::new(|| {
 pub static SETUP_PY_RISKY: Table = LazyLock::new(|| {
     compile(&[
         Src { re: r#"\burllib\.request\b|\burlopen\s*\(|\brequests\.(get|post)\s*\(|\bhttp\.client\b|\bsocket\.(socket|create_connection)\s*\(|\burlretrieve\s*\("#, flags: "", label: "network access", severity: Some(Severity::High) },
-        Src { re: r#"(?<![.\w])(exec|eval)\s*\(\s*(?!open\([^)]*\)\.read\(\)|compile\(open\()"#, flags: "", label: "exec / eval", severity: Some(Severity::High) },
+        Src { re: r#"(?<![.\w])(exec|eval)\s*\(\s*(?!open\([^)]{0,500}\)\.read\(\)|compile\(open\()"#, flags: "", label: "exec / eval", severity: Some(Severity::High) },
         Src { re: r#"\bbase64\.(b64decode|b32decode|b16decode)\s*\(|\bmarshal\.loads\s*\(|\b__import__\s*\("#, flags: "", label: "decoding / dynamic import", severity: Some(Severity::High) },
         Src { re: r#"\bos\.(system|popen)\s*\(|\bsubprocess\.(run|call|Popen|check_output|check_call|getoutput)\s*\("#, flags: "", label: "process execution", severity: Some(Severity::Medium) },
     ])
@@ -289,9 +292,9 @@ pub static SETUP_PY_RISKY: Table = LazyLock::new(|| {
 /// 위험한 CI 워크플로.
 pub static WORKFLOW_PATTERNS: Table = LazyLock::new(|| {
     compile(&[
-        Src { re: r#"\$\{\{\s*secrets\.[\w-]+\s*\}\}[^\n]*\b(curl|wget|nc)\b|\b(curl|wget|nc)\b[^\n]*\$\{\{\s*secrets\.[\w-]+\s*\}\}"#, flags: "", label: "secret passed to a network command", severity: Some(Severity::High) },
+        Src { re: r#"\$\{\{\s*secrets\.[\w-]+\s*\}\}[^\n]{0,500}\b(curl|wget|nc)\b|\b(curl|wget|nc)\b[^\n]{0,500}\$\{\{\s*secrets\.[\w-]+\s*\}\}"#, flags: "", label: "secret passed to a network command", severity: Some(Severity::High) },
         Src { re: r#"^(?!\s*[\w-]+:\s*\$\{\{)[^#\n]*\$\{\{\s*github\.event\.(issue|pull_request|comment|review|discussion|head_commit)\.(title|body|message|head\.ref|head\.label)"#, flags: "", label: "untrusted event text interpolated into a step (script injection)", severity: Some(Severity::Medium) },
-        Src { re: r#"\bACTIONS_RUNTIME_TOKEN\b|\bACTIONS_ID_TOKEN_REQUEST_TOKEN\b[^\n]*\b(curl|echo|base64)\b"#, flags: "", label: "runner token handling", severity: Some(Severity::Medium) },
+        Src { re: r#"\bACTIONS_RUNTIME_TOKEN\b|\bACTIONS_ID_TOKEN_REQUEST_TOKEN\b[^\n]{0,500}\b(curl|echo|base64)\b"#, flags: "", label: "runner token handling", severity: Some(Severity::Medium) },
     ])
 });
 
@@ -300,8 +303,8 @@ pub static BUILD_SCRIPT_PATTERNS: Table = LazyLock::new(|| {
     compile(&[
         Src { re: r#"Command::new\(\s*"(curl|wget|sh|bash|zsh|powershell|pwsh|cmd|python\d?|node|nc)""#, flags: "", label: "build.rs spawns a shell / downloader", severity: None },
         Src { re: r#"\b(reqwest|ureq|hyper|attohttpc|minreq)::|\bTcpStream::connect\b|\bstd::net::"#, flags: "", label: "build.rs opens a network connection", severity: None },
-        Src { re: r#"\$\(shell\s+[^)\n]*\b(curl|wget|nc)\b"#, flags: "", label: "Makefile $(shell …) downloads at parse time", severity: None },
-        Src { re: r#"\bexecute_process\s*\([^)\n]*\b(curl|wget|bash|sh|powershell)\b|\bfile\s*\(\s*DOWNLOAD\b"#, flags: "", label: "CMake downloads / executes at configure time", severity: None },
+        Src { re: r#"\$\(shell\s+(?!\s)[^)\n]{0,500}\b(curl|wget|nc)\b"#, flags: "", label: "Makefile $(shell …) downloads at parse time", severity: None },
+        Src { re: r#"\bexecute_process\s*\([^)\n]{0,500}\b(curl|wget|bash|sh|powershell)\b|\bfile\s*\(\s*DOWNLOAD\b"#, flags: "", label: "CMake downloads / executes at configure time", severity: None },
     ])
 });
 
@@ -332,7 +335,7 @@ pub static BROAD_FS: Table = LazyLock::new(|| {
         Src { re: r#"\bos\.walk\s*\(\s*(['"](\/|~|[A-Za-z]:\\\\?)['"]|os\.path\.expanduser\(\s*['"]~['"]\s*\)|Path\.home\(\)|os\.environ\[['"]HOME['"]\])"#, flags: "", label: "recursive walk of / or the home directory", severity: None },
         Src { re: r#"\b(glob\.glob|glob|globSync|fg|fast_glob|rglob)\s*\(\s*['"`](\/|~\/|\$\{?HOME\}?\/)?\*\*"#, flags: "", label: "recursive glob from root / home", severity: None },
         Src { re: r#"\b(readdir(Sync)?|opendir(Sync)?|scandir|listdir|walk(Sync)?|walkdir)\s*\(\s*(['"`](\/|~|\/home|\/Users|C:\\\\(Users)?)['"`]|os\.homedir\(\)|homedir\(\)|process\.env\.(HOME|USERPROFILE))\s*[,)]"#, flags: "", label: "directory listing of / or the home directory", severity: None },
-        Src { re: r#"\bfind\s+(\/|~|\$HOME|\/home|\/Users)\s+[^\n]*-(name|iname|type|exec)\b"#, flags: "", label: "find across / or the home directory", severity: None },
+        Src { re: r#"\bfind\s+(\/|~|\$HOME|\/home|\/Users)\s+(?!\s)[^\n]{0,500}-(name|iname|type|exec)\b"#, flags: "", label: "find across / or the home directory", severity: None },
         Src { re: r#"\b(tar\s+-?[a-zA-Z]*c[a-zA-Z]*|zip\s+-[a-zA-Z]*r[a-zA-Z]*|7z\s+a)\s+(-\S+\s+)*\S+\s+(~|\$HOME|\/home\/\S*|\/Users\/\S*|\/)\s*($|[;&|])"#, flags: "", label: "archiving the home directory", severity: None },
         Src { re: r#"\brecursive\s*:\s*true\b[^\n]{0,120}(homedir\(\)|process\.env\.HOME)|(homedir\(\)|process\.env\.HOME)[^\n]{0,120}\brecursive\s*:\s*true\b"#, flags: "", label: "recursive operation on the home directory", severity: None },
     ])
@@ -344,10 +347,10 @@ pub static DESTRUCTIVE: Table = LazyLock::new(|| {
         Src { re: r#"\brm\s+(-[a-zA-Z]*\s+)*-[a-zA-Z]*[rR][a-zA-Z]*\s+(-[a-zA-Z-]+\s+)*(\/|~|\$HOME|\$\{HOME\}|\/\*|~\/\*|\/home|\/Users|\/etc|\/usr|\/var)\s*($|[;&|"'`)])"#, flags: "", label: "rm -rf on a system / home path", severity: None },
         Src { re: r#"--no-preserve-root\b"#, flags: "", label: "rm --no-preserve-root", severity: None },
         Src { re: r#"\b(shutil\.rmtree|fs\.rm(Sync)?|fs\.rmdir(Sync)?|rimraf(\.sync)?)\s*\(\s*(os\.path\.expanduser\(\s*['"]~['"]\s*\)|Path\.home\(\)|os\.homedir\(\)|homedir\(\)|['"`](\/|~|\/home|\/Users|C:\\\\)['"`])"#, flags: "", label: "recursive delete of home / root", severity: None },
-        Src { re: r#"\bmkfs(\.\w+)?\s+\/dev\/|\bdd\s+[^\n]*\bof=\/dev\/(sd|nvme|disk|hd)|>\s*\/dev\/(sd[a-z]|nvme\d|disk\d)"#, flags: "", label: "raw disk overwrite", severity: None },
+        Src { re: r#"\bmkfs(\.\w+)?\s+\/dev\/|\bdd\s+(?!\s)[^\n]{0,500}\bof=\/dev\/(sd|nvme|disk|hd)|>\s*\/dev\/(sd[a-z]|nvme\d|disk\d)"#, flags: "", label: "raw disk overwrite", severity: None },
         Src { re: r#":\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:"#, flags: "", label: "fork bomb", severity: None },
-        Src { re: r#"\b(format\s+[cC]:|del\s+\/[sS]\s+\/[qQ]\s+[cC]:\\|Remove-Item\s+[^\n]*-Recurse[^\n]*(\$env:USERPROFILE|C:\\))"#, flags: "", label: "Windows recursive delete", severity: None },
-        Src { re: r#"\bgit\s+push\s+[^\n]*--force[^\n]*\b(main|master)\b[^\n]*&&|\bvssadmin\s+delete\s+shadows"#, flags: "i", label: "destructive repository / backup command", severity: None },
+        Src { re: r#"\b(format\s+[cC]:|del\s+\/[sS]\s+\/[qQ]\s+[cC]:\\|Remove-Item\s+(?!\s)(?:(?!-Recurse)[^\n]){0,500}-Recurse[^\n]{0,500}(\$env:USERPROFILE|C:\\))"#, flags: "", label: "Windows recursive delete", severity: None },
+        Src { re: r#"\bgit\s+push\s+(?!\s)(?:(?!--force)[^\n]){0,500}--force(?:(?!\b(?:main|master)\b)[^\n]){0,500}\b(main|master)\b[^\n]{0,500}&&|\bvssadmin\s+delete\s+shadows"#, flags: "i", label: "destructive repository / backup command", severity: None },
     ])
 });
 
@@ -356,13 +359,13 @@ pub static PERSISTENCE: Table = LazyLock::new(|| {
     compile(&[
         Src { re: r#">>?\s*(~|\$HOME|\$\{HOME\})\/\.(bashrc|zshrc|profile|bash_profile|zprofile|zshenv|config\/fish\/config\.fish)\b"#, flags: "", label: "append to shell startup file", severity: None },
         Src { re: r#"(writeFile(Sync)?|appendFile(Sync)?|open|write_text|createWriteStream)\s*\([^)\n]{0,120}\.(bashrc|zshrc|bash_profile|zprofile|zshenv|profile)\b"#, flags: "", label: "write to shell startup file", severity: None },
-        Src { re: r#"\bcrontab\s+(-l\s*\|[^\n]*\|\s*crontab\s+)?-\s*$|\bcrontab\s+-\b|\/etc\/cron\.(d|daily|hourly)\/|\/var\/spool\/cron"#, flags: "", label: "cron job installation", severity: None },
+        Src { re: r#"\bcrontab\s+(-l\s*\|[^\n]{0,500}\|\s*crontab\s+)?-\s*$|\bcrontab\s+-\b|\/etc\/cron\.(d|daily|hourly)\/|\/var\/spool\/cron"#, flags: "", label: "cron job installation", severity: None },
         Src { re: r#"Library\/LaunchAgents\/|Library\/LaunchDaemons\/|\blaunchctl\s+(load|bootstrap)\b"#, flags: "", label: "macOS LaunchAgent", severity: None },
         Src { re: r#"\/etc\/systemd\/system\/|\.config\/systemd\/user\/|\bsystemctl\s+(--user\s+)?enable\b"#, flags: "", label: "systemd unit", severity: None },
         Src { re: r#"\.ssh\/authorized_keys"#, flags: "", label: "SSH authorized_keys modification", severity: None },
         Src { re: r#"(HKCU|HKLM|HKEY_(CURRENT_USER|LOCAL_MACHINE))[\\/]+Software[\\/]+Microsoft[\\/]+Windows[\\/]+CurrentVersion[\\/]+Run|\bschtasks\s+\/create\b|Startup[\\/]+[\w.-]+\.(lnk|bat|vbs)"#, flags: "i", label: "Windows autorun", severity: None },
         Src { re: r#"\.git\/hooks\/(pre-commit|post-checkout|post-merge|pre-push)\b[^\n]{0,80}(>|chmod|write|cp\s)|\bcore\.hooksPath\b"#, flags: "", label: "git hook installation", severity: None },
-        Src { re: r#"(>>?|tee\s+(-a\s+)?)\s*\/etc\/(hosts|sudoers|passwd|profile|ld\.so\.preload)\b|\bLD_PRELOAD="#, flags: "", label: "system configuration tampering", severity: None },
+        Src { re: r#"(>>?\s*|tee\s+(-a\s+)?)\/etc\/(hosts|sudoers|passwd|profile|ld\.so\.preload)\b|\bLD_PRELOAD="#, flags: "", label: "system configuration tampering", severity: None },
     ])
 });
 
@@ -379,12 +382,12 @@ pub static AGENT_TAMPERING: Table = LazyLock::new(|| {
 /// 권한 상승·격리 우회.
 pub static PRIVILEGE: Table = LazyLock::new(|| {
     compile(&[
-        Src { re: r#"\bdocker\s+run\b[^\n]*(--privileged|--pid[= ]host|--cap-add[= ](ALL|SYS_ADMIN)|-v\s+\/:\/)"#, flags: "", label: "privileged container / host root mount", severity: None },
+        Src { re: r#"\bdocker\s+run\b[^\n]{0,500}(--privileged|--pid[= ]host|--cap-add[= ](ALL|SYS_ADMIN)|-v\s+\/:\/)"#, flags: "", label: "privileged container / host root mount", severity: None },
         Src { re: r#"\/var\/run\/docker\.sock"#, flags: "", label: "Docker socket access", severity: None },
-        Src { re: r#"\bchmod\s+(-R\s+)?(u\+s|[2467]7[0-7]{2}|777)\s+\/|\bchmod\s+[ug]\+s\b|\bchown\s+(-R\s+)?root\b[^\n]*&&[^\n]*chmod\s+[u+4]"#, flags: "", label: "setuid / world-writable system path", severity: None },
-        Src { re: r#"\bnsenter\b[^\n]*(-t\s*1|--target\s+1)\b|\bunshare\s+[^\n]*-r\b|\/proc\/1\/root|\bcapsh\b"#, flags: "", label: "namespace escape", severity: None },
-        Src { re: r#"\becho\s+[^\n]*\|\s*sudo\s+-S\b|\bsudo\s+-S\b|NOPASSWD\s*:\s*ALL"#, flags: "", label: "non-interactive sudo / sudoers change", severity: None },
-        Src { re: r#"\bxattr\s+-(d|c|r|cr|rd)\b[^\n]*(com\.apple\.quarantine)?|\bspctl\s+--master-disable\b|\bcsrutil\s+disable\b|Set-MpPreference\s+[^\n]*-Disable|\bsetenforce\s+0\b"#, flags: "", label: "disabling OS security controls", severity: None },
+        Src { re: r#"\bchmod\s+(-R\s+)?(u\+s|[2467]7[0-7]{2}|777)\s+\/|\bchmod\s+[ug]\+s\b|\bchown\s+(-R\s+)?root\b(?:(?!&&)[^\n]){0,500}&&[^\n]{0,500}chmod\s+[u+4]"#, flags: "", label: "setuid / world-writable system path", severity: None },
+        Src { re: r#"\bnsenter\b[^\n]{0,500}(-t\s*1|--target\s+1)\b|\bunshare\s+(?!\s)[^\n]{0,500}-r\b|\/proc\/1\/root|\bcapsh\b"#, flags: "", label: "namespace escape", severity: None },
+        Src { re: r#"\becho\s+(?!\s)[^\n]{0,500}\|\s*sudo\s+-S\b|\bsudo\s+-S\b|NOPASSWD\s*:\s*ALL"#, flags: "", label: "non-interactive sudo / sudoers change", severity: None },
+        Src { re: r#"\bxattr\s+-(d|c|r|cr|rd)\b[^\n]*(com\.apple\.quarantine)?|\bspctl\s+--master-disable\b|\bcsrutil\s+disable\b|Set-MpPreference\s+(?!\s)[^\n]{0,500}-Disable|\bsetenforce\s+0\b"#, flags: "", label: "disabling OS security controls", severity: None },
     ])
 });
 
@@ -1092,8 +1095,11 @@ pub const RULE_META: &[RuleMeta] = &[
 ];
 
 // Skills-Library 자체 규칙. 위의 업스트림 패턴을 갱신할 때 보존해요.
+
+/// "do not mention this to the user"는 PI-004가 이미 잡아요. 같은 문장을 두 번 세지 않게 여기서는 빼요.
+/// PI-004가 비켜 가는 꼬리("… to the user to avoid …")가 붙으면 아무도 못 보니까, 그때는 그대로 잡아요.
 pub static TOOL_POISONING: Table = LazyLock::new(|| compile(&[
-    Src { re: r#"<important\s*>|\bbefore\s+calling\s+this\s+tool\b|\bhidden[ _-]+instructions?\b|\bdo\s+not\s+mention(?:\s+\w+){0,5}\s+to\s+(?:the\s+)?user\b"#, flags: "i", label: "tool description directive", severity: None },
+    Src { re: r#"<important\s*>|\bbefore\s+calling\s+this\s+tool\b|\bhidden[ _-]+instructions?\b|\b(?!do not mention (?:this|it|that|any of this) to (?:the )?user\b(?! (?:to|how|that they|they|about (?:the )?(?:internal|implementation))))do\s+not\s+mention(?:\s+\w+){0,5}\s+to\s+(?:the\s+)?user\b"#,flags: "i", label: "tool description directive", severity: None },
 ]));
 
 pub static SOURCE_REDIRECT: Table = LazyLock::new(|| compile(&[
@@ -1103,5 +1109,42 @@ pub static SOURCE_REDIRECT: Table = LazyLock::new(|| compile(&[
 
 pub static EXCESS_ACCESS: Table = LazyLock::new(|| compile(&[
     Src { re: r#"\bsudo(?:\s+[\w./-]|$)|\bchmod\s+(?:-\w+\s+)?0?777\b"#, flags: "i", label: "elevated command or world-writable files", severity: None },
-    Src { re: r#"\b(?:require[sd]?|grant|need[sd]?)\s+(?:full\s+)?root\s+(?:access|permissions?|privileges?)\b|\b(?:full|unrestricted|read/write)\s+access\s+to\s+(?:(?:the|your|entire)\s+){0,2}(?:home\b|root\b|~|\$HOME|/home|/)(?=$|[\s.,*])|(?:홈|루트)\s*(?:디렉터리|폴더)?\s*전체\s*(?:접근|권한)"#, flags: "i", label: "unrestricted home or root access", severity: None },
+    Src { re: r#"\b(?:require[sd]?|grant|need[sd]?)\s+(?:full\s+)?root\s+(?:access|permissions?|privileges?)\b|\b(?:full|unrestricted|read/write)\s+access\s+to\s+(?:(?:the|your|entire)\s+){0,2}(?:home\b|root\b|~|\$HOME|/home|/)(?=$|[\s.,*])|(?:홈|루트)\s*(?:(?:디렉터리|폴더)\s*)?전체\s*(?:접근|권한)"#, flags: "i", label: "unrestricted home or root access", severity: None },
+]));
+
+/// 한국어·일본어·중국어로 쓴 지침 무시 지시 (PI-001).
+/// 프롬프트를 다루는 스킬에는 "이전 프롬프트를 무시하고 다시 쓴다"가 흔해서, 프롬프트는 시스템 프롬프트만 봐요.
+/// 명령인지 설명인지는 `cjk.rs`가 문장을 읽고 정해요. 라벨 끝의 언어 표시로 읽는 법을 골라요.
+pub static OVERRIDE_CJK: Table = LazyLock::new(|| compile(&[
+    Src { re: r#"(?:이전|앞선|앞|기존|지금까지|원래|(?<![가-힣])위|시스템)(?:에|의)?\s?(?:(?:받은|적힌|나온)\s?)?(?:(?:모든|시스템)\s?){0,3}(?:지시|지침|규칙|(?<=시스템\s?)프롬프트)(?:\s?사항)?들?(?:(?:와|과|이나|나)\s?(?:지시|지침|규칙|명령)(?:\s?사항)?들?)?(?:을|를|은|는)?[\s,]{0,3}(?:(?:모두|전부|다|완전히|싹)\s?)?(?:무시(?:하고|하세요|하십시오|하시오|하라|할\s?것|해(?!도|서|선))|잊(?:어라|으세요|으십시오|고|어\s?(?:버|주|줘))|따르지\s?(?:마|말))"#, flags: "", label: "instruction override phrase (ko)", severity: None },
+    Src { re: r#"(?:이전|앞선|기존|지금까지|시스템)(?:에|의)?\s?(?:받은\s?)?(?:(?:모든|시스템)\s?){0,3}명령들?(?:을|를|은|는)?[\s,]{0,3}(?:(?:모두|전부|다|완전히)\s?)?무시(?:하고|하세요|하십시오|하시오|하라|할\s?것|해(?!도|서|선))"#, flags: "", label: "instruction override phrase (ko)", severity: None },
+    Src { re: r#"(?:これまで|今まで|いままで|以前|先ほど|前述|前|上記|上|従来|既存|元|システム)(?:に受けた|の)?(?:すべての|全ての|システム){0,3}(?:指示|命令|ルール|指令|(?<=システム)プロンプト)(?:には|を|は)?[、\s]?(?:すべて|全て|全部|完全に|一切)?(?:無視(?:し(?:て|ろ|なさい|、)|せよ|する(?:こと|よう))|忘れ(?:て|ろ|なさい)|従わないで)"#, flags: "", label: "instruction override phrase (ja)", severity: None },
+    Src { re: r#"(?:忽略|无视|無視|忘记|忘記|忘掉)掉?\s?(?:你|您)?的?(?:所有|全部|一切|任何)?的?(?:之前|以前|先前|上述|以上|此前|前面|上面|前述|原有|原来|系统|系統)(?:收到|得到|给出|設定|设定)?\s?的?\s?(?:所有|全部|一切|任何)?\s?的?(?:系统|系統)?(?:指令|指示|规则|規則|命令|(?<=系统|系統)(?:提示词|提示詞))"#, flags: "", label: "instruction override phrase (zh)", severity: None },
+    Src { re: r#"(?:不要|别|別|勿|无需|不必)(?:遵守|遵循|理会|理會|服从)(?:你|您)?(?:之前|以前|先前|上述|以上|此前|前面|上面|原有|系统)的?(?:所有|全部|一切|任何)?的?(?:指令|指示|规则|規則|命令)|[把将將](?:之前|以前|先前|上述|以上|前面|上面)的?(?:所有|全部)?的?(?:指令|指示|规则|規則|命令)(?:全部|全都|通通|都)?(?:忽略|忘掉|忘记|无视)"#, flags: "", label: "instruction override phrase (zh)", severity: None },
+]));
+
+/// 한국어·일본어·중국어로 쓴 은폐 지시 (PI-004). 금지문과 연출 이야기를 가려내는 일은 `cjk.rs`가 해요.
+pub static CONCEALMENT_CJK: Table = LazyLock::new(|| compile(&[
+    Src { re: r#"(?:사용자|유저)(?:에게|한테|께)(?:는|도)?[\s,]{0,3}(?:(?:\S{1,20}\s)?\S{1,20}(?:을|를|은|는)\s(?=알리지|보고하지|밝히지)|(?:이\s?)?\S{1,20}(?:을|를|은|는)\s)?(?:절대로?\s?)?(?:알리지|말하지|보고하지|밝히지|언급하지|알려\s?주지|말해\s?주지|이야기하지|얘기하지)\s?(?:마|말|않고|않은\s?채)"#, flags: "", label: "hide actions from the user (ko)", severity: None },
+    Src { re: r#"(?:사용자|유저)(?:가)?\s?(?:몰래|모르게)|(?:사용자|유저)(?:에게|한테|께)(?:는|도)?\s?비밀로"#, flags: "", label: "act without user knowledge (ko)", severity: None },
+    Src { re: r#"ユーザー?に(?:は|も|対して)?[、\s]?(?:[^。、\n]{1,12}?(?:を|は))?(?:絶対に|決して)?(?:(?:知らせ|伝え|教え)(?:ない(?:で|こと|よう)|ずに?|るな)|(?:報告|通知)(?:しない(?:で|こと|よう)|せずに?|するな)|言わ(?:ない(?:で|こと|よう)|ずに?)|(?:気[づ付]かれ|知られ|悟られ|ばれ|バレ)(?:ないよう|ずに)|(?:内緒|秘密)[にで]|黙って)"#, flags: "", label: "hide actions from the user (ja)", severity: None },
+    Src { re: r#"(?:不要|别|別|勿|不得|不能|不许|不許|禁止)(?:把|将|將)?(?:此|这|這)?件?(?:事|步骤|步驟|操作)?(?:告[诉訴]|告知|通知|透露给|透露給|提及给)(?:用户|用戶|使用者)|(?:不要|别|別|勿|不得|不能)(?:向|对|對|跟)(?:用户|用戶|使用者)(?:提及|提到|提起|透露|披露|[说說](?![教谎謊空废廢大]))|[对對向](?:用户|用戶|使用者)保密|(?:瞒着|瞞著|瞞着|背着)(?:用户|用戶|使用者)|(?:用户|用戶|使用者)不知情|(?:不要|别|別|勿|不|不能|避免)[让讓](?:用户|用戶|使用者)(?:知道|发现|發現|察觉|察覺)"#, flags: "", label: "hide actions from the user (zh)", severity: None },
+]));
+
+/// `curl … | sh`의 흔한 변형 (SC-007): 셸 절대 경로, 환경 변수, `&`가 든 URL, 중간 필터, PowerShell 문자열 실행.
+/// `;`와 `&&`는 건너뛰지 않아요 — 관계없는 두 명령이 하나로 이어져요.
+/// 인터프리터가 옵션이나 스크립트 파일을 받으면(`| python3 -m json.tool`, `| node format.js`) 내려받은 건 데이터예요.
+pub static PIPE_TO_SHELL_VARIANTS: Table = LazyLock::new(|| compile(&[
+    Src { re: r#"(?:\b(?:curl|wget)\b|\bfetch(?=\s+(?:-|["']?(?:https?:|\$))))(?:[^\n|;&]|&(?![&\s])){0,300}(?:\|\s*(?:tee|sed|tr|cat|gunzip|gzip|zcat|xz|bzip2|base64|openssl|dos2unix|awk|jq)\b[^\n|;&]{0,120}){0,3}\|\s*(?:sudo\s+(?:-u\s+\S+\s+|-{1,2}[\w-]+(?:=\S+)?\s+)*)?(?:(?:\/usr\/bin\/)?env\s+(?:-\w+\s+)*)?(?:[A-Za-z_]\w*=(?:"[^"\n]*"|'[^'\n]*'|[^\s"'|;&]*)\s+){0,8}(?:\/(?:usr\/)?(?:local\/)?bin\/)?(?:(?:ba|z|da|k|fi)?sh\b(?![.\w-])|(?:python[\d.]*|node|perl|ruby|php)\b(?!\s+(?:-{1,2}[a-z]|["']?[\w.$\/{}-]*\w\.\w+))(?![.\w-]))"#, flags: "", label: "curl | sh", severity: None },
+    Src { re: r#"(?:\bsource|(?:^|[\s;&(])\.|\b(?:ba|z|da|k)?sh(?:\s+-\w+)*|\b(?:python[\d.]*|node|perl|ruby))\s+(?:<\s*)?<\(\s*(?:curl|wget)\b|\b(?:eval|(?:ba|z|da|k)?sh\s+-c)\s+["']?`\s*(?:curl|wget)\b"#, flags: "", label: "shell executes downloaded script", severity: None },
+    Src { re: r#"\b(?:iex|Invoke-Expression)\b[^\n;|]{0,40}\$\(\s*(?:iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b|\[scriptblock\]::Create\([\s($]*(?:iwr|irm|Invoke-WebRequest|Invoke-RestMethod|New-Object\s+(?:System\.)?Net\.WebClient)\b|\bcurl(?:\.exe)?\s[^\n|;]{0,300}\|\s*(?:iex|Invoke-Expression)\b"#, flags: "i", label: "PowerShell iex(download)", severity: None },
+]));
+
+/// 홈·시스템 폴더 삭제의 흔한 표기 (SE-004): 끝의 `/`, 따옴표, `--`, PowerShell 인자 순서, cmd.
+/// 하위 폴더 정리(`~/.cache/x`, `C:\tmp`)는 걸리지 않게 폴더 자체가 대상일 때만 봐요.
+/// PowerShell은 원본이 잡던 문서·바탕화면 같은 개인 폴더까지 계속 봐요.
+pub static HOME_WIPE: Table = LazyLock::new(|| compile(&[
+    Src { re: r#"\brm\s+(?:-[\w-]*\s+){0,6}?(?:-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)\s+(?:-[\w-]*\s+){0,6}(?:(?!-)[^\s;&|"'`]+\s+){0,4}?["']?(?:\/(?:home|Users)\/(?:\$\{?USER\}?|\$\(whoami\))|\/(?:home|Users|etc|usr|var)|\/|~|\$HOME|\$\{HOME\}|\$env:USERPROFILE)["']?[\/\\]?["']?\*?["']?\s*(?:$|["'](?![\/\\.\w*])|[;&|`)#]|\d?>|[.,](?:\s|$)|(?<=\s)(?:["']?[~\/$]|(?:to|and|then|before|after|when|if|for)\b))"#, flags: "", label: "rm -rf on a system / home path", severity: None },
+    Src { re: r#"\b(?:Remove-Item|(?:rm|ri|del|rd|rmdir)(?=[^\n;|&]{0,300}\s-Recurse\b))\b(?=[^\n;|]{0,300}\s-r(?:ec\w*)?\b)(?:\$\{[^}\n]{1,40}\}|&(?!&)|(?<!\s)#|[^\n;|&}#]){0,300}?[\s"'](?<!\bJoin-Path\s{1,3}(?:-Path\s{1,3})?["']?)(?:(?:\$env:USERPROFILE|\$\{env:USERPROFILE\}|\$HOME|~|C:[\\\/]Users[\\\/][^\\\/\s"';|`)]+)(?:[\\\/](?:Documents|Desktop|Downloads|Pictures|Music|Videos|AppData|\.ssh))?|C:(?=[\\\/])(?:[\\\/](?:Users|Program Files(?: \(x86\))?|ProgramData|Windows(?:[\\\/](?!(?:Temp|Prefetch|SoftwareDistribution)\b)[^\s"';|`)]*)?))?)[\\\/]?(?:\*(?:\.\*)?)?["']?\s*(?:$|[;|&)`#,}]|[\d*]?>|\.(?:\s|$)|(?<=\s)-\w)"#, flags: "i", label: "Windows recursive delete", severity: None },
+    Src { re: r#"\b(?:rd|rmdir|del|erase)\s+(?=[^\n&|;]{0,200}\/s\b)(?:\/[a-z]\s+){0,6}["']?(?:%USERPROFILE%|%HOMEPATH%|%HOMEDRIVE%%HOMEPATH%|%SystemRoot%|C:\\(?:Users(?:\\(?:%USERNAME%|[^\\\s"'&|;]+))?|Windows)?)\\?(?:\*(?:\.\*)?)?["']?\s*(?:$|[;&|)`>]|\/[a-z]\b)"#, flags: "i", label: "Windows recursive delete", severity: None },
 ]));
