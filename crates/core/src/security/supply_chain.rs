@@ -3,7 +3,7 @@
 
 use super::files::REQUIREMENTS;
 use super::json::{self, Json};
-use super::re::{first_match, rx, test, Lazy, Spec};
+use super::re::{first_match, rx, test, up_to_last, Lazy, Spec, LINE_LEAD};
 use super::sandbox_escape::reports_chmod_chain;
 use super::tables::{
     BENIGN_HOOK_COMMANDS, BUILD_SCRIPT_PATTERNS, DANGEROUS_HOOK_PATTERNS, EGRESS_DESTINATIONS, KNOWN_LEGIT_NPM,
@@ -13,6 +13,7 @@ use super::tables::{
 use super::text::{edit_distance, js_trim, line_of, snip, utf16_len, utf16_slice};
 use super::{Category, Engine, FileKind, Match, Registry, Rule, ScanContext, ScanFile, Severity};
 use std::borrow::Cow;
+use std::collections::HashMap;
 use std::sync::LazyLock;
 
 /// 사용자가 시키지 않아도 `npm install` 때 실행되는 npm 생명주기 스크립트.
@@ -439,8 +440,9 @@ static KNOWN_BUILD_BACKENDS: Lazy = LazyLock::new(|| {
     )
 });
 static BUILD_SYSTEM: Lazy = LazyLock::new(|| rx(r"^\[build-system\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))", "m"));
-static BACKEND_PATH: Lazy = LazyLock::new(|| rx(r"^\s*backend-path\s*=\s*(.+)$", "m"));
-static BUILD_BACKEND: Lazy = LazyLock::new(|| rx(r#"^\s*build-backend\s*=\s*["']([^"']+)["']"#, "m"));
+static BACKEND_PATH: Lazy = LazyLock::new(|| rx(&format!(r"{LINE_LEAD}backend-path\s*=\s*(.+)$"), "m"));
+static BUILD_BACKEND: Lazy =
+    LazyLock::new(|| rx(&format!(r#"{LINE_LEAD}build-backend\s*=\s*["']([^"']+)["']"#), "m"));
 
 fn check_pyproject_backend(file: &ScanFile, _ctx: &ScanContext) -> Vec<Match> {
     let mut out = Vec::new();
@@ -516,13 +518,24 @@ struct Dep {
 
 fn npm_deps(file: &ScanFile) -> Vec<Dep> {
     let Some(pkg) = parse_package_json(file) else { return Vec::new() };
+    // 의존성마다 파일을 다시 훑지 않게, 따옴표로 묶인 글이 처음 나온 줄을 한 번에 모아 둬요.
+    let mut first_line: HashMap<&str, u32> = HashMap::new();
+    for (i, line) in file.lines().enumerate() {
+        let mut parts = line.split('"');
+        // 맨 앞과 맨 뒤 토막은 따옴표 사이가 아니에요.
+        let _ = (parts.next(), parts.next_back());
+        for part in parts {
+            first_line.entry(part).or_insert(i as u32 + 1);
+        }
+    }
+    let line_of_key = |key: &str| first_line.get(key).copied();
     let mut out = Vec::new();
     if let Some(name) = &pkg.name {
         out.push(Dep {
             ecosystem: Registry::Npm,
             name: name.clone(),
             spec: String::new(),
-            line: line_of_key(file, "name"),
+            line: line_of_key("name"),
         });
     }
     for (name, spec) in &pkg.deps {
@@ -530,7 +543,7 @@ fn npm_deps(file: &ScanFile) -> Vec<Dep> {
             ecosystem: Registry::Npm,
             name: name.clone(),
             spec: spec.clone(),
-            line: line_of_key(file, name),
+            line: line_of_key(name),
         });
     }
     out
@@ -544,13 +557,15 @@ static REQ_URL: Lazy = LazyLock::new(|| rx(r"^\s*(https?|git\+)", ""));
 static QUOTED: Lazy = LazyLock::new(|| rx(r#"["']([^"'\n]+)["']"#, ""));
 static URL_REQ: Lazy = LazyLock::new(|| rx(r"^(git\+|https?:)", ""));
 /// PEP 621 / PEP 518 배열: `dependencies = [...]`, `requires = [...]`.
-static DEP_ARRAYS: Lazy = LazyLock::new(|| rx(r"^\s*(?:dependencies|requires)\s*=\s*\[([\s\S]*?)\]", "m"));
-/// optional-dependencies / dependency-groups 표 안의 모든 배열.
+static DEP_ARRAYS: Lazy =
+    LazyLock::new(|| rx(&format!(r"{LINE_LEAD}(?:dependencies|requires)\s*=\s*\[([^\]]*)\]"), "m"));
+/// optional-dependencies / dependency-groups 표 안의 모든 배열. 본문은 줄 맨 앞의 `[` 앞까지예요.
+/// `[\s\S]*?`로 적으면 엔진이 표마다 파일 끝까지 먼저 훑어서, 짧은 표가 수만 개일 때 제곱으로 느려져요.
 static DEP_TABLES: Lazy = LazyLock::new(|| {
-    rx(r"^\[(?:project\.optional-dependencies|dependency-groups)\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))", "m")
+    rx(r"^\[(?:project\.optional-dependencies|dependency-groups)\]\s*$([^\[]*(?:(?<!^)\[[^\[]*)*)", "m")
 });
 static POETRY_TABLES: Lazy = LazyLock::new(|| {
-    rx(r"^\[tool\.poetry(?:\.group\.[\w-]+)?\.dependencies\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))", "m")
+    rx(r"^\[tool\.poetry(?:\.group\.[\w-]+)?\.dependencies\]\s*$([^\[]*(?:(?<!^)\[[^\[]*)*)", "m")
 });
 static POETRY_KV: Lazy = LazyLock::new(|| rx(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*=\s*(.+)$", ""));
 
@@ -585,20 +600,20 @@ fn pypi_deps(file: &ScanFile) -> Vec<Dep> {
                         ecosystem: Registry::Pypi,
                         name,
                         spec,
-                        line: Some(line_of(content, block_offset + sm.start())),
+                        line: Some(file.line_at(block_offset + sm.start())),
                     });
                 }
             }
         };
-        for re in [&DEP_ARRAYS, &DEP_TABLES] {
-            for m in re.find_iter(content) {
+        for (re, text) in [(&DEP_ARRAYS, up_to_last(content, "]", 0)), (&DEP_TABLES, content.as_str())] {
+            for m in re.find_iter(text) {
                 if let Some(r) = m.group(1) {
                     add_strings(&content[r.clone()], r.start);
                 }
             }
         }
         for m in POETRY_TABLES.find_iter(content) {
-            let start = line_of(content, m.start());
+            let start = file.line_at(m.start());
             let body = m.group(1).map(|r| &content[r]).unwrap_or("");
             for (i, line) in body.split('\n').enumerate() {
                 let Some(kv) = POETRY_KV.find(line) else { continue };

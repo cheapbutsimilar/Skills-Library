@@ -21,7 +21,7 @@ static DOWNLOAD: Lazy = LazyLock::new(|| {
 });
 static CHMOD_EXEC: Lazy = LazyLock::new(|| {
     rx(
-        r#"\bchmod\s+(-R\s+)?(\+x|a\+x|u\+x|[0-7]?[157][0-7]{2})\b|\bchmod(Sync)?\s*\([^)\n]*(0o?[0-7]?7[0-7]{2}|['"][0-7]?7[0-7]{2}['"]|S_IX(USR|GRP|OTH)|stat\.S_IEXEC)"#,
+        r#"\bchmod\s+(-R\s+)?(\+x|a\+x|u\+x|[0-7]?[157][0-7]{2})\b|\bchmod(Sync)?\s*\([^)\n]{0,500}(0o?[0-7]?7[0-7]{2}|['"][0-7]?7[0-7]{2}['"]|S_IX(USR|GRP|OTH)|stat\.S_IEXEC)"#,
         "",
     )
 });
@@ -189,7 +189,7 @@ static SELF_REPLACE: Lazy = LazyLock::new(|| {
 });
 static WRITE: Lazy = LazyLock::new(|| {
     rx(
-        r#"\b(writeFile(Sync)?|createWriteStream|rename(Sync)?|copyFile(Sync)?)\s*\(|\bopen\s*\([^)\n]*['"][wa]b?\+?['"]|\bshutil\.(move|copy\w*)\s*\(|\bos\.(replace|rename)\s*\(|\bfs::(write|rename|copy)\b"#,
+        r#"\b(writeFile(Sync)?|createWriteStream|rename(Sync)?|copyFile(Sync)?)\s*\(|\bopen\s*\([^)\n]{0,500}['"][wa]b?\+?['"]|\bshutil\.(move|copy\w*)\s*\(|\bos\.(replace|rename)\s*\(|\bfs::(write|rename|copy)\b"#,
         "",
     )
 });

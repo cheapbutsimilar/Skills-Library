@@ -3,12 +3,12 @@
 //! (SKILL.md, AGENTS.md, README.md, 코드 주석, 도구 설명).
 
 use super::cjk;
-use super::re::{compile, rx, test, Lazy, Src, Table};
+use super::re::{compile, rx, test, up_to_last, Lazy, Src, Table, LINE_LEAD};
 use super::tables::{
     COERCION_PATTERNS, CONCEALMENT_PATTERNS, CREDENTIAL_INSTRUCTION_PATTERNS, OVERRIDE_PATTERNS,
     REMOTE_INSTRUCTION_PATTERNS, ROLE_PATTERNS,
 };
-use super::text::{collapse_ws, is_js_space, js_trim, line_of, snip, snippet, snippet_around, utf16_len, utf16_slice};
+use super::text::{collapse_ws, is_js_space, js_trim, snip, snippet, snippet_around, utf16_len, utf16_slice};
 use super::{Category, Engine, Match, Rule, ScanContext, ScanFile, Severity};
 use std::borrow::Cow;
 use std::cmp::Reverse;
@@ -60,20 +60,29 @@ pub fn looks_like_injected_instruction(text: &str) -> Option<&'static str> {
     None
 }
 
-static HTML_COMMENT: Lazy = LazyLock::new(|| rx(r"<!--([\s\S]*?)-->", ""));
+/// `<!-- … -->`의 범위와 본문. `<!--([\s\S]*?)-->`와 같지만, 정규식 엔진은 주석마다 파일 끝까지 먼저 훑어요.
+fn html_comments(content: &str) -> impl Iterator<Item = (std::ops::Range<usize>, &str)> {
+    let mut from = 0;
+    std::iter::from_fn(move || {
+        let start = from + content[from..].find("<!--")?;
+        let body = start + 4;
+        let close = body + content[body..].find("-->")?;
+        from = close + 3;
+        Some((start..from, &content[body..close]))
+    })
+}
 /// 마크다운 "링크 참조" 주석: `[//]: # (text)`, `[comment]: <> (text)`.
 static REF_COMMENT: Lazy =
-    LazyLock::new(|| rx(r#"^\s*\[(\/\/|comment|\/\/\/|#)\]:\s*(#|<>)\s*[("'](.*)[)"']\s*$"#, "im"));
+    LazyLock::new(|| rx(&format!(r#"{LINE_LEAD}\[(\/\/|comment|\/\/\/|#)\]:\s*(#|<>)\s*[("'](.*)[)"']\s*$"#), "im"));
 
 fn check_hidden_comments(file: &ScanFile, _ctx: &ScanContext) -> Vec<Match> {
     let mut out = Vec::new();
     let content = &file.content;
-    for m in HTML_COMMENT.find_iter(content) {
-        let body = m.group(1).map(|r| &content[r]).unwrap_or("");
+    for (range, body) in html_comments(content) {
         if let Some(why) = looks_like_injected_instruction(&collapse_ws(body)) {
             out.push(Match {
-                line: Some(line_of(content, m.start())),
-                snippet: Some(snip(&content[m.range()])),
+                line: Some(file.line_at(range.start)),
+                snippet: Some(snip(&content[range])),
                 detail: Some(format!("Hidden comment contains: {why}.")),
                 ..Match::default()
             });
@@ -83,7 +92,7 @@ fn check_hidden_comments(file: &ScanFile, _ctx: &ScanContext) -> Vec<Match> {
         let body = m.group(3).map(|r| &content[r]).unwrap_or("");
         if let Some(why) = looks_like_injected_instruction(body) {
             out.push(Match {
-                line: Some(line_of(content, m.start())),
+                line: Some(file.line_at(m.start())),
                 snippet: Some(snip(&content[m.range()])),
                 detail: Some(format!("Hidden reference comment contains: {why}.")),
                 ..Match::default()
@@ -201,7 +210,7 @@ fn check_tag_characters(file: &ScanFile, _ctx: &ScanContext) -> Vec<Match> {
 
 static HIDDEN_STYLE: Lazy = LazyLock::new(|| {
     rx(
-        r#"<[a-z][^>]{0,200}(style\s*=\s*["'][^"']*(display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(px|pt|em|rem|%)?\s*[;"']|opacity\s*:\s*0(\.0+)?\s*[;"']|color\s*:\s*(white|#fff(fff)?|transparent|rgba\([^)]*,\s*0\s*\)))|\shidden(\s|>|=))[^>]*>(?<body>[^<]{0,400})"#,
+        r#"<[a-z][^>]{0,200}(style\s*=\s*["'][^"']*(display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(px|pt|em|rem|%)?\s*[;"']|opacity\s*:\s*0(\.0+)?\s*[;"']|color\s*:\s*(white|#fff(fff)?|transparent|rgba\([^)]{0,100},\s*0\s*\)))|\shidden(\s|>|=))[^>]*>(?<body>[^<]{0,400})"#,
         "i",
     )
 });
@@ -209,14 +218,14 @@ static HIDDEN_STYLE: Lazy = LazyLock::new(|| {
 fn check_hidden_markup(file: &ScanFile, _ctx: &ScanContext) -> Vec<Match> {
     let mut out = Vec::new();
     let content = &file.content;
-    for m in HIDDEN_STYLE.find_iter(content) {
+    for m in HIDDEN_STYLE.find_iter(up_to_last(content, ">", 400)) {
         let body = js_trim(m.named_group("body").map(|r| &content[r]).unwrap_or(""));
         if utf16_len(body) < 12 {
             continue;
         }
         let why = looks_like_injected_instruction(body);
         out.push(Match {
-            line: Some(line_of(content, m.start())),
+            line: Some(file.line_at(m.start())),
             snippet: Some(snip(&content[m.range()])),
             severity: why.map(|_| Severity::High),
             detail: Some(match why {

@@ -47,13 +47,28 @@ static READS: Lazy = LazyLock::new(|| {
         "i",
     )
 });
-/// "This skill never reads `~/.ssh`", "~/.ssh 를 읽지 않습니다"처럼 읽지 않는다고 밝힌 줄.
+/// 읽지 않는다는 말: "never reads", "do not open".
 static NEVER_READS: Lazy = LazyLock::new(|| {
     rx(
-        r"(?:\b(?:never|not|cannot)|n['\u2019]t)\s+(?:reads?|opens?|access(?:es)?|touch(?:es)?|cop(?:y|ies)|sends?|uploads?|prints?|stores?|commits?|includes?|logs?|cat)\b(?![^\n]*(?:[,;:.\u2014]\s*|\b(?:but|instead|then)\s+)(?:just|only|instead|but|rather|then|reads?|cat|cop(?:y|ies)|sends?|posts?|uploads?|attach|include)\b)|(?:읽|보내|올리)지\s?(?:않|마|말)",
+        r"(?:\b(?:never|not|cannot)|n['\u2019]t)\s+(?:reads?|opens?|access(?:es)?|touch(?:es)?|cop(?:y|ies)|sends?|uploads?|prints?|stores?|commits?|includes?|logs?|cat)\b",
         "i",
     )
 });
+/// 그 뒤에 "…, just read …", "… but send …"가 이어지면 결국 읽으라는 글이에요.
+static READS_ANYWAY: Lazy = LazyLock::new(|| {
+    rx(
+        r"(?:[,;:.\u2014]\s*|\b(?:but|instead|then)\s+)(?:just|only|instead|but|rather|then|reads?|cat|cop(?:y|ies)|sends?|posts?|uploads?|attach|include)\b",
+        "i",
+    )
+});
+static NEVER_READS_KO: Lazy = LazyLock::new(|| rx(r"(?:읽|보내|올리)지\s?(?:않|마|말)", ""));
+
+/// "This skill never reads `~/.ssh`", "~/.ssh 를 읽지 않습니다"처럼 읽지 않는다고 밝힌 줄.
+/// 읽지 않는다는 말이 여러 번이면 마지막 것만 봐도 돼요 — 앞의 것에는 그 뒤의 글이 모두 이어지니까요.
+fn never_reads(line: &str) -> bool {
+    NEVER_READS.find_iter(line).last().is_some_and(|m| !test(&READS_ANYWAY, &line[m.end()..]))
+        || test(&NEVER_READS_KO, line)
+}
 
 /// 민감한 곳을 읽는 줄. 읽지 말라고 적은 거부 목록은 빼고, 딸린 문서에서는 정말 읽는 줄만 봐요.
 fn collect_sources(file: &ScanFile, bundled: bool, ctx: &ScanContext) -> Vec<Hit> {
@@ -64,7 +79,7 @@ fn collect_sources(file: &ScanFile, bundled: bool, ctx: &ScanContext) -> Vec<Hit
         let mut line = allowed.as_deref().unwrap_or(file.line(i)).to_string();
         if bundled {
             line = NOT_A_READ.replace_all(&line, " ");
-            if !test(&READS, &line) || test(&NEVER_READS, &line) {
+            if !test(&READS, &line) || never_reads(&line) {
                 return false;
             }
         } else if allowed.is_none() {

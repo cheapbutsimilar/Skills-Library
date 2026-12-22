@@ -41,6 +41,19 @@ pub fn compile(src: &[Src]) -> Vec<Spec> {
         .collect()
 }
 
+/// `m` 플래그와 함께 쓰는 `^\s*`예요. 그대로 쓰면 빈 줄이 이어진 곳에서 줄마다 끝까지 다시 훑어서 시간이 제곱으로 늘어요.
+/// 앞쪽 빈 줄은 200자까지만 보고, 그보다 긴 들여쓰기는 그 줄 안에서만 봐서 놓치는 글은 없어요.
+pub const LINE_LEAD: &str = r"^(?:\s{0,200}|[^\S\r\n\u2028\u2029]*)";
+
+/// 마지막 `close`까지의 글. 닫는 표시가 없는 꼬리에서는 여는 표시마다 파일 끝까지 훑게 돼서 미리 잘라요.
+/// `extra`는 닫는 표시 뒤로 패턴이 더 읽는 글자 수예요.
+pub fn up_to_last<'a>(text: &'a str, close: &str, extra: usize) -> &'a str {
+    let Some(at) = text.rfind(close) else { return "" };
+    let end = at + close.len();
+    let more = text[end..].char_indices().nth(extra).map_or(text.len(), |(i, _)| end + i);
+    &text[..more]
+}
+
 pub fn test(re: &Regex, text: &str) -> bool {
     re.find(text).is_some()
 }

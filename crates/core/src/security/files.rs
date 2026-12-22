@@ -198,6 +198,11 @@ impl ScanFile {
         self.spans.iter().map(|(a, b)| &self.content[*a..*b])
     }
 
+    /// 바이트 위치가 몇 번째 줄인지 (1부터). 건마다 파일 처음부터 세는 `line_of`와 답은 같고, 수천 건이어도 빨라요.
+    pub fn line_at(&self, offset: usize) -> u32 {
+        self.spans.partition_point(|(start, _)| *start <= offset).max(1) as u32
+    }
+
     pub fn is_text(&self) -> bool {
         self.kind != FileKind::Binary && self.kind != FileKind::Lock
     }

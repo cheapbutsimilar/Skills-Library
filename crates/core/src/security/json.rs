@@ -5,6 +5,8 @@
 //! - 관대함: npm(JS)은 짝 없는 서로게이트(`"\ud800"`) 같은 글도 읽어요. 우리만 못 읽으면
 //!   그 틈으로 설치 훅을 숨길 수 있어서, JS가 읽는 것은 여기서도 읽어요.
 
+use std::collections::HashMap;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Json {
     Null,
@@ -198,6 +200,8 @@ impl Parser<'_> {
     fn object(&mut self, depth: usize) -> Option<Json> {
         self.pos += 1;
         let mut entries: Vec<(String, Json)> = Vec::new();
+        // 키가 수만 개여도 겹치는 키를 바로 찾게 자리를 적어 둬요.
+        let mut places: HashMap<String, usize> = HashMap::new();
         self.ws();
         if self.src.get(self.pos) == Some(&b'}') {
             self.pos += 1;
@@ -213,9 +217,12 @@ impl Parser<'_> {
             self.eat(b":")?;
             self.ws();
             let value = self.value(depth + 1)?;
-            match entries.iter_mut().find(|(k, _)| *k == key) {
-                Some(existing) => existing.1 = value,
-                None => entries.push((key, value)),
+            match places.get(&key) {
+                Some(at) => entries[*at].1 = value,
+                None => {
+                    places.insert(key.clone(), entries.len());
+                    entries.push((key, value));
+                }
             }
             self.ws();
             match *self.src.get(self.pos)? {
