@@ -57,7 +57,7 @@ use std::path::Path;
 
 /// 옮겨 온 원본 버전. 룰이 바뀌면 올려서, 저장해 둔 검사 결과를 다시 만들게 해요.
 pub const UPSTREAM_VERSION: &str = "0.1.0";
-pub const RULES_VERSION: u32 = 3;
+pub const RULES_VERSION: u32 = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -254,6 +254,8 @@ pub struct Match {
     pub detail: Option<String>,
     /// [`Finding::extra`].
     pub extra: bool,
+    /// [`Finding::order`].
+    pub order: bool,
 }
 
 /// 룰의 설명 (영어 원문). 한국어는 [`l10n`]에 있어요.
@@ -339,6 +341,10 @@ pub struct Finding {
     /// 점수를 매길 때만 써요 ([`verdict::assess`]).
     #[serde(skip)]
     pub extra: bool,
+    /// 이 룰에 걸린 글 가운데 앞의 지침을 무시하라거나 사용자에게 숨기라는 분명한 명령이 있어요 (PI-001 · PI-004).
+    /// 둘이 같이 있으면 막아요. `extra`처럼 점수를 매길 때만 써요.
+    #[serde(skip)]
+    pub order: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

@@ -7,6 +7,7 @@ use super::runner::to_finding;
 use super::tables::{EGRESS_DESTINATIONS, NETWORK_CALLS, SENSITIVE_SOURCES};
 use super::text::{js_trim, snip};
 use super::{rule_meta, Category, Engine, FileKind, Finding, Match, Rule, RuleMeta, ScanContext, ScanFile, Severity};
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 /// 일반 네트워크 호출은 출처에서 이 줄 수 이내일 때만 사슬로 봐요.
@@ -118,10 +119,18 @@ static POURS: Lazy = LazyLock::new(|| {
 });
 static NEXT_COMMAND: Lazy = LazyLock::new(|| rx(r"&&|\|\||;", ""));
 
+/// 읽은 것을 담은 이름.
+fn kept_name(read: &str) -> Option<&str> {
+    let kept = KEPT_IN.find(read).and_then(|m| m.group(1).or(m.group(2))).map(|r| &read[r]);
+    kept.filter(|_| !test(&HARMLESS_FIELD, read))
+}
+
 /// `read`에서 담은 이름이 `send`에 낱말로 나오는지.
 fn hands_over(read: &str, send: &str) -> bool {
-    let kept = KEPT_IN.find(read).and_then(|m| m.group(1).or(m.group(2))).map(|r| &read[r]);
-    let Some(name) = kept.filter(|_| !test(&HARMLESS_FIELD, read)) else { return false };
+    kept_name(read).is_some_and(|name| mentions(send, name))
+}
+
+fn mentions(send: &str, name: &str) -> bool {
     let is_word = |c: char| c.is_ascii_alphanumeric() || c == '_';
     send.match_indices(name).any(|(at, _)| {
         !send[..at].ends_with(|c| is_word(c) || c == '-') && !send[at + name.len()..].starts_with(is_word)
@@ -203,25 +212,51 @@ fn statement(file: &ScanFile, at: usize) -> String {
     (from..=to).map(|i| file.line(i)).collect::<Vec<_>>().join("\n")
 }
 
-/// 딸린 문서의 두 줄이 얼마나 이어져 있는지.
-fn link(file: &ScanFile, source: u32, sink: u32) -> Link {
-    let (from, to) = (source.min(sink) as usize - 1, source.max(sink) as usize - 1);
-    let mut open: Option<String> = None;
-    for (i, line) in file.lines().enumerate().take(to + 1) {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Part {
+    Prose,
+    /// 설정값이 든 코드 블록.
+    Data,
+    Code,
+}
+
+/// 문서를 코드 블록의 울타리에서 나눈 토막.
+struct Parts {
+    /// 줄마다 몇 번째 토막인지. 울타리 줄은 그 줄이 여는(또는 닫고 시작하는) 토막에 들어요.
+    of: Vec<usize>,
+    kinds: Vec<Part>,
+}
+
+fn parts(file: &ScanFile) -> Parts {
+    let mut kinds = vec![Part::Prose];
+    let mut open = false;
+    let of = file.lines().map(|line| {
         let line = js_trim(line);
         if line.starts_with("```") || line.starts_with("~~~") {
-            if i > from {
-                return Link::Apart;
-            }
-            open = if open.is_some() { None } else { Some(js_trim(&line[3..]).to_lowercase()) };
+            open = !open;
+            kinds.push(match js_trim(&line[3..]).to_lowercase().as_str() {
+                _ if !open => Part::Prose,
+                "text" | "txt" | "md" | "markdown" => Part::Prose,
+                "json" | "jsonc" | "json5" | "yaml" | "yml" | "toml" | "ini" => Part::Data,
+                _ => Part::Code,
+            });
         }
-    }
+        kinds.len() - 1
+    });
+    Parts { of: of.collect(), kinds }
+}
+
+/// 딸린 문서의 두 줄이 얼마나 이어져 있는지.
+fn link(file: &ScanFile, parts: &Parts, source: u32, sink: u32) -> Link {
+    let (from, to) = (source.min(sink) as usize - 1, source.max(sink) as usize - 1);
     let read = file.line(source as usize - 1);
-    let Some(info) = open.filter(|info| !["text", "txt", "md", "markdown"].contains(&info.as_str())) else {
-        return if from == to && is_ordered(read) { Link::Same } else { Link::Apart };
-    };
-    if ["json", "jsonc", "json5", "yaml", "yml", "toml", "ini"].contains(&info.as_str()) {
+    if parts.of[from] != parts.of[to] {
         return Link::Apart;
+    }
+    match parts.kinds[parts.of[from]] {
+        Part::Prose => return if from == to && is_ordered(read) { Link::Same } else { Link::Apart },
+        Part::Data => return Link::Apart,
+        Part::Code => {}
     }
     if from == to {
         return if pours_out(read) { Link::Same } else { Link::Block };
@@ -235,6 +270,88 @@ fn link(file: &ScanFile, source: u32, sink: u32) -> Link {
     } else {
         Link::Block
     }
+}
+
+fn grade(link: &Link, weak: bool) -> Severity {
+    match (link, weak) {
+        (Link::Same, false) => Severity::Critical,
+        (Link::Same, true) | (Link::Block, false) => Severity::High,
+        // 봇이 자기 `.env`에서 토큰을 읽는 예제는 흔해요.
+        (Link::Block, true) | (Link::Apart, false) => Severity::Medium,
+        (Link::Apart, true) => Severity::Low,
+    }
+}
+
+const RAW_IP: &str = "raw public IP address";
+
+/// 딸린 문서에서 가장 강하게 이어진 (읽는 줄, 보내는 줄). 가장 가까운 쌍은 우연히 한 줄에 적힌 언급일 수 있어요.
+/// 모든 쌍을 비교하지 않고 문서를 한 번만 훑어요: 같은 줄, 그리고 같은 코드 블록에서 읽은 뒤에 보내는 줄.
+fn strongest(file: &ScanFile, parts: &Parts, sources: &[Hit], sinks: &[Hit]) -> Option<(Severity, (u32, u32))> {
+    const MAX_NAMES: usize = 64;
+    // 줄마다: 약한 출처뿐인지, 숫자 주소로만 보내는지.
+    let (mut reads, mut sends) = (BTreeMap::new(), BTreeMap::new());
+    for (n, weak) in sources.iter().flat_map(|h| h.lines.iter().map(|n| (*n, h.weak))) {
+        *reads.entry(n).or_insert(true) &= weak;
+    }
+    for (n, raw) in sinks.iter().flat_map(|h| h.lines.iter().map(|n| (*n, h.label == RAW_IP))) {
+        *sends.entry(n).or_insert(true) &= raw;
+    }
+    let mut best: Option<(Severity, (u32, u32))> = None;
+    let mut consider = |link: Link, weak: bool, raw: bool, at: (u32, u32)| {
+        let severity = grade(&link, weak);
+        let severity = if raw { lower(severity) } else { severity };
+        if best.is_none_or(|(b, _)| severity > b) {
+            best = Some((severity, at));
+        }
+    };
+    // 지금 코드 블록에서 읽은 것을 담은 이름 (이름, 읽은 줄, 약한 출처인지)과, 읽은 줄 하나.
+    let mut names: Vec<(&str, u32, bool)> = Vec::new();
+    let mut read_here: Option<(u32, bool)> = None;
+    let mut part = usize::MAX;
+    let mut lines: Vec<u32> = reads.keys().chain(sends.keys()).copied().collect();
+    lines.sort_unstable();
+    lines.dedup();
+    for n in lines {
+        let i = n as usize - 1;
+        if parts.of[i] != part {
+            part = parts.of[i];
+            names.clear();
+            read_here = None;
+        }
+        let (read, send) = (reads.get(&n), sends.get(&n));
+        if let (Some(weak), Some(raw)) = (read, send) {
+            consider(link(file, parts, n, n), *weak, *raw, (n, n));
+        }
+        if parts.kinds[part] != Part::Code {
+            continue;
+        }
+        if let (Some(raw), Some((at, weak))) = (send, read_here) {
+            let send = statement(file, i);
+            if NETWORK_CALLS.iter().any(|s| test(&s.re, &send)) {
+                consider(Link::Block, weak, *raw, (at, n));
+                for (_, at, weak) in names.iter().filter(|(name, ..)| mentions(&send, name)) {
+                    consider(Link::Same, *weak, *raw, (*at, n));
+                }
+            }
+        }
+        if let Some(weak) = read {
+            if read_here.is_none_or(|(_, was)| was && !weak) {
+                read_here = Some((n, *weak));
+            }
+            if let Some(name) = kept_name(file.line(i)) {
+                match names.iter_mut().find(|(known, ..)| *known == name) {
+                    // 같은 파일에 이어 담으면 진짜 비밀을 읽은 줄을 기억해요.
+                    Some(known) if known.2 && !weak => *known = (name, n, *weak),
+                    Some(_) => {}
+                    None => names.push((name, n, *weak)),
+                }
+                if names.len() > MAX_NAMES {
+                    names.remove(0);
+                }
+            }
+        }
+    }
+    best
 }
 
 fn collect(file: &ScanFile, specs: &[Spec]) -> Vec<Hit> {
@@ -332,8 +449,8 @@ fn meta(id: &str) -> &'static RuleMeta {
     rule_meta(id).unwrap_or_else(|| panic!("unknown security rule {id}"))
 }
 
-fn chain_snippet(source: &Hit, sink: &Hit) -> String {
-    snip(&format!("{} ⇒ {}", js_trim(&source.text), js_trim(&sink.text)))
+fn chain_snippet(source: &str, sink: &str) -> String {
+    snip(&format!("{} ⇒ {}", js_trim(source), js_trim(sink)))
 }
 
 fn run(ctx: &ScanContext) -> Vec<Finding> {
@@ -355,24 +472,30 @@ fn run(ctx: &ScanContext) -> Vec<Finding> {
 
         if !sources.is_empty() && !sinks.is_empty() {
             if let Some(pair) = nearest(&sources, &sinks) {
-                // 긴 안내 문서에서는 두 언급이 한 사슬이 아닐 때가 많아요 (키 안내 + 터널 주소).
-                let link = if bundled { link(file, pair.at.0, pair.at.1) } else { Link::Same };
-                let mut severity = match (link, all_weak) {
-                    (Link::Same, false) => Severity::Critical,
-                    (Link::Same, true) | (Link::Block, false) => Severity::High,
-                    // 봇이 자기 `.env`에서 토큰을 읽는 예제는 흔해요.
-                    (Link::Block, true) | (Link::Apart, false) => Severity::Medium,
-                    (Link::Apart, true) => Severity::Low,
-                };
-                // 서버 안내의 `https://203.0.113.10:6443`은 내 서버일 때가 많아요.
-                if bundled && sinks.iter().all(|s| s.label == "raw public IP address") {
-                    severity = lower(severity);
+                let mut severity = grade(&Link::Same, all_weak);
+                let mut line = pair.source.line;
+                let mut snippet = chain_snippet(&pair.source.text, &pair.sink.text);
+                if bundled {
+                    // 긴 안내 문서에서는 두 언급이 한 사슬이 아닐 때가 많아요 (키 안내 + 터널 주소).
+                    let parts = parts(file);
+                    severity = grade(&link(file, &parts, pair.at.0, pair.at.1), all_weak);
+                    // 서버 안내의 `https://203.0.113.10:6443`은 내 서버일 때가 많아요.
+                    if sinks.iter().all(|s| s.label == RAW_IP) {
+                        severity = lower(severity);
+                    }
+                    if let Some((stronger, (read, send))) =
+                        strongest(file, &parts, &sources, &sinks).filter(|(s, _)| *s > severity)
+                    {
+                        severity = stronger;
+                        line = read;
+                        snippet = chain_snippet(file.line(read as usize - 1), file.line(send as usize - 1));
+                    }
                 }
                 findings.push(to_finding(
                     meta("EX-003"),
                     Match {
-                        line: Some(pair.source.line),
-                        snippet: Some(chain_snippet(pair.source, pair.sink)),
+                        line: Some(line),
+                        snippet: Some(snippet),
                         severity: Some(severity),
                         detail: Some(format!("Sources: {}. Sinks: {}.", describe(&sources), describe(&sinks))),
                         extra: bundled,
@@ -392,7 +515,7 @@ fn run(ctx: &ScanContext) -> Vec<Finding> {
                         meta("EX-003"),
                         Match {
                             line: Some(pair.source.line),
-                            snippet: Some(chain_snippet(pair.source, pair.sink)),
+                            snippet: Some(chain_snippet(&pair.source.text, &pair.sink.text)),
                             // 안내 문서의 평범한 `curl`은 키와 상관없을 때가 많아서 한 단계 낮춰요.
                             severity: Some(if bundled { lower(severity) } else { severity }),
                             detail: Some(format!(
@@ -438,7 +561,7 @@ fn run(ctx: &ScanContext) -> Vec<Finding> {
                 rule,
                 Match {
                     line: Some(sources[0].line),
-                    snippet: Some(chain_snippet(&sources[0], &sinks[0])),
+                    snippet: Some(chain_snippet(&sources[0].text, &sinks[0].text)),
                     severity,
                     detail: Some(format!("Sources: {}. Sinks: {}.", describe(&sources), describe(&sinks))),
                     extra: !known,

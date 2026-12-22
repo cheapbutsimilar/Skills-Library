@@ -796,6 +796,7 @@ fn fx(severity: Severity, category: Category, rule: &str) -> Finding {
         remediation: format!("fix {rule}"),
         detail: None,
         extra: false,
+        order: false,
     }
 }
 

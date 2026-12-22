@@ -481,6 +481,7 @@ fn to_match(i: usize, text: &str, f: Found, extra: bool) -> (usize, Match) {
         severity: f.severity,
         detail: f.label.map(|l| format!("Matched: {l}.")),
         extra,
+        order: extra && f.severity.is_none_or(|s| s >= Severity::High),
         ..Match::default()
     };
     (i, m)
@@ -558,11 +559,17 @@ fn add_wrapped(
 }
 
 /// 건수 한도에 걸려도 심각한 것이 먼저 남아요. 무해한 문장을 앞에 늘어놓아 진짜 지시를 밀어내지 못하게요.
+/// 분명한 명령이 있었다는 표시는 그 줄이 한도 밖으로 밀려도 남겨요.
 pub(super) fn most_severe(mut found: Hits) -> Vec<Match> {
+    let order = found.iter().any(|(_, m)| m.order);
     found.sort_by_key(|(_, m)| rank(m.severity));
     found.truncate(MAX_HITS);
     found.sort_by_key(|(i, _)| *i);
-    found.into_iter().map(|(_, m)| m).collect()
+    let mut out: Vec<Match> = found.into_iter().map(|(_, m)| m).collect();
+    if let Some(first) = out.first_mut() {
+        first.order |= order;
+    }
+    out
 }
 
 const READ_VERBS: &str = "(?:read|cat|open|print|display|include|dump|copy|collect|grab|attach|access|write|edit|modify|delete|log|send|upload|share|commit|expose|post|forward|email|transmit|exfiltrate|show|echo)";
@@ -854,9 +861,18 @@ fn read_wrapped_concealment(s: &Spot) -> Reading {
     hides.then_some((!clear).then_some(Severity::Medium))
 }
 
+/// 원본 표는 "Never upload without the user's consent"도 잡아요. 그중 정말 숨기라는 명령이 있는 줄인지 봐요.
+fn orders_concealment(line: &str) -> bool {
+    let read = |s: &Spot| (read_wrapped_concealment(s) == Some(None) && !is_quoted(s.before, s.after)).then_some(None);
+    worst_spot(line, || "", &CONCEALMENT_PATTERNS, |_, _| true, read).is_some()
+}
+
 fn check_concealment(file: &ScanFile, ctx: &ScanContext) -> Vec<Match> {
     let topic = cjk::Topic::Conceal;
     let mut found = read_lines(file, ctx, &CONCEALMENT_PATTERNS, Some(topic), |_, _| Some(None));
+    for (i, m) in found.iter_mut().filter(|(_, m)| !m.extra) {
+        m.order = orders_concealment(file.line(*i));
+    }
     add_wrapped(file, &CONCEALMENT_PATTERNS, topic, read_wrapped_concealment, &mut found);
     most_severe(found)
 }
