@@ -323,7 +323,7 @@
     : '';
 
   let selected = new Set();
-  let anchor = null, drag = null, trashBusy = false, trashRequest = 0;
+  let anchor = null, drag = null, pendingDrag = null, suppressClick = false, trashBusy = false, trashRequest = 0;
   const inTrash = () => S.filter === 'trash';
   const tiles = () => [...$app.querySelectorAll('[data-pick]')];
   const toggle = (set, id) => set.has(id) ? set.delete(id) : set.add(id);
@@ -383,22 +383,69 @@
     paintSelection();
   }
 
-  // Only a primary mouse press on the grid itself starts a marquee.
+  // A primary mouse press on the library page's blank background — header, toolbar gaps,
+  // margins, gutters or the empty area around the grid — starts a marquee.
+  // Controls keep their normal clicks, text stays selectable, and a press on a card only
+  // becomes a marquee once it passes the drag threshold (a plain click still opens it).
   // Native file drags never enter this pointer-capture path.
-  $app.addEventListener('pointerdown', e => {
-    if (e.pointerType !== 'mouse' || e.button !== 0 || !e.target.matches('.pick-grid') || drag) return;
-    e.preventDefault();
-    const grid = e.target;
-    grid.setPointerCapture(e.pointerId);
+  const MARQUEE_CONTROLS = 'button, a, input, select, textarea, label, [role="button"], [role="link"], [contenteditable="true"], [data-no-marquee]';
+  // Text stays selectable only while the press is on the letters themselves; blank space
+  // on the same line (right of the header copy, empty line ends) starts a marquee.
+  const overText = (el, x, y) => {
+    for (const n of el.childNodes) {
+      if (n.nodeType !== 3 || !n.textContent.trim()) continue;
+      const r = document.createRange();
+      r.selectNodeContents(n);
+      for (const g of r.getClientRects()) {
+        if (x >= g.left && x <= g.right && y >= g.top && y <= g.bottom) return true;
+      }
+    }
+    return false;
+  };
+
+  function beginDrag(main, pointer, x, y, flip, add) {
+    try { main.setPointerCapture(pointer); } catch (_) { /* pointer already gone */ }
     const box = document.createElement('div');
     box.className = 'pick-box';
     box.hidden = true;
-    grid.append(box);
-    drag = { grid, box, pointer: e.pointerId, x: e.clientX, y: e.clientY, before: new Set(selected),
-      flip: e.ctrlKey || e.metaKey, add: e.shiftKey };
+    main.append(box);
+    drag = { main, box, pointer, x, y, before: new Set(selected), flip, add };
+  }
+
+  $app.addEventListener('pointerdown', e => {
+    suppressClick = false;
+    pendingDrag = null;
+    if (e.pointerType !== 'mouse' || e.button !== 0 || drag || S.page !== 'library') return;
+    const main = document.getElementById('main');
+    const grid = main && main.querySelector('.pick-grid');
+    const target = e.target;
+    if (!grid || !(target instanceof Element) || !main.contains(target)) return;
+    // Scrollbar presses stay with the scroll container.
+    const mr = main.getBoundingClientRect();
+    if (e.clientX >= mr.left + main.clientWidth || e.clientY >= mr.top + main.clientHeight) return;
+    const flip = e.ctrlKey || e.metaKey, add = e.shiftKey;
+    const tile = target.closest('.pick-tile');
+    const ctl = target.closest(MARQUEE_CONTROLS);
+    if (tile) {
+      // The card itself may start a marquee once dragged past the threshold; its checkbox,
+      // security badge and other nested controls keep their own clicks.
+      if (ctl && !(ctl.tagName === 'BUTTON' && ctl.classList.contains('skill'))) return;
+      pendingDrag = { main, pointer: e.pointerId, x: e.clientX, y: e.clientY, flip, add };
+      return;
+    }
+    if (ctl || target.closest('.search, .seg, .card') || overText(target, e.clientX, e.clientY)) return;
+    e.preventDefault();
+    beginDrag(main, e.pointerId, e.clientX, e.clientY, flip, add);
   });
 
   $app.addEventListener('pointermove', e => {
+    if (pendingDrag && !drag && pendingDrag.pointer === e.pointerId) {
+      const p = pendingDrag;
+      if (Math.abs(p.x - e.clientX) + Math.abs(p.y - e.clientY) < 4) return;
+      pendingDrag = null;
+      suppressClick = true;
+      beginDrag(p.main, p.pointer, p.x, p.y, p.flip, p.add);
+    }
     const d = drag;
     if (!d || d.pointer !== e.pointerId) return;
     const x = Math.min(d.x, e.clientX), y = Math.min(d.y, e.clientY);
@@ -424,18 +471,27 @@
     const d = drag;
     drag = null;
     d.box.remove();
-    if (d.grid.hasPointerCapture(d.pointer)) d.grid.releasePointerCapture(d.pointer);
+    if (d.main.hasPointerCapture(d.pointer)) d.main.releasePointerCapture(d.pointer);
     if (cancel) selected = d.before;
     else if (d.box.hidden && !d.flip && !d.add) selected.clear();
     anchor = null;
     paintSelection();
+    if (suppressClick) setTimeout(() => { suppressClick = false; }, 0);
   }
+  // Swallow the click that follows a marquee dragged out of a card.
+  $app.addEventListener('click', e => {
+    if (!suppressClick) return;
+    suppressClick = false;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
     $app.addEventListener(type, e => {
       if (drag && drag.pointer === e.pointerId) endDrag(type !== 'pointerup');
+      if (pendingDrag && pendingDrag.pointer === e.pointerId) pendingDrag = null;
     });
   }
-  window.addEventListener('blur', () => endDrag(true));
+  window.addEventListener('blur', () => { pendingDrag = null; endDrag(true); });
 
   async function applyTrash(action, ids, detail = false) {
     if (trashBusy || !ids.length) return;
@@ -496,7 +552,7 @@
       </div>
       ${!inTrash() && tags.length ? `<div class="chips toolbar">${tags.map(x => `<button class="chip ${S.tag === x ? 'on' : ''}" data-act="tagFilter" data-arg="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
       ${body}
-      <div id="pick-bar" hidden></div>
+      <div id="pick-bar" data-no-marquee hidden></div>
       ${!inTrash() && total ? `<div class="spacer"></div><div class="tip-line">${I.info}<span>${t('스킬 폴더·ZIP·.skill·.md 파일을 창에 끌어다 놓으면 바로 가져와요. 라이브러리 폴더: <span class="mono">{dir}</span>', { dir: esc(S.snap.libraryDir) })}</span></div>` : ''}
     </div>`;
   }
@@ -1285,6 +1341,7 @@
 
   function render() {
     if (!S.settings || !S.snap) return;
+    pendingDrag = null;
     if (drag) endDrag(false);
     const main = document.getElementById('main');
     const key = S.page + '/' + (S.slug || '') + '/' + S.tab;
@@ -2378,6 +2435,7 @@
       return;
     }
     if (e.key === 'Escape' && (drag || selected.size)) {
+      pendingDrag = null;
       if (drag) endDrag(true); else A.pickNone();
       return;
     }

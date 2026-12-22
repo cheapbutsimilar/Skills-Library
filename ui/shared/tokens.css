@@ -1,22 +1,22 @@
-/* 디자인 토큰 — 기본 테마(다크, 아이리스) 기준.
+/* 디자인 토큰 — 기본 테마(다크, 먹) 기준.
    실제 값은 theme.js가 배경·글자·강조색 세 가지에서 계산해 덮어써요. */
 :root {
-  --bg: #26262B;
-  --bg-rgb: 38, 38, 43;
-  --bg-sunken: #202024;
-  --bg-raised: #2E2E34;
-  --bg-hover: #35353C;
-  --bg-input: #1F1F23;
-  --line: rgba(243, 243, 245, 0.08);
-  --line-strong: rgba(243, 243, 245, 0.14);
-  --text: #F3F3F5;
-  --text-2: #B6B6BC;
-  --text-3: #83838A;
-  --accent: #8B7CF6;
-  --accent-hover: #9D90F8;
-  --accent-press: #7A6AE8;
-  --accent-soft: rgba(139, 124, 246, 0.14);
-  --accent-line: rgba(139, 124, 246, 0.45);
+  --bg: #1D1D1D;
+  --bg-rgb: 29, 29, 29;
+  --bg-sunken: #181818;
+  --bg-raised: #282828;
+  --bg-hover: #2E2E2E;
+  --bg-input: #1A1A1A;
+  --line: rgba(240, 240, 240, 0.08);
+  --line-strong: rgba(240, 240, 240, 0.14);
+  --text: #F0F0F0;
+  --text-2: #B1B1B1;
+  --text-3: #8B8B8B;
+  --accent: #E6E6E6;
+  --accent-hover: #E9E9E9;
+  --accent-press: #CFCFCF;
+  --accent-soft: rgba(230, 230, 230, 0.14);
+  --accent-line: rgba(230, 230, 230, 0.45);
   --on-accent: #141414;
   --ok: #3DD68C;
   --warn: #F5B83D;
@@ -25,8 +25,8 @@
   --warn-soft: rgba(245, 184, 61, 0.14);
   --crit-soft: rgba(255, 69, 58, 0.14);
   --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-  --tip-bg: #3A3A42;
-  --scroll: rgba(243, 243, 245, 0.16);
+  --tip-bg: #3B3B3B;
+  --scroll: rgba(240, 240, 240, 0.16);
 
   --font: "Pretendard Variable", Pretendard, "Segoe UI Variable Text", "Segoe UI", "Malgun Gothic", system-ui, sans-serif;
   --mono: "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
