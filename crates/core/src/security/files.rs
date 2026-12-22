@@ -332,7 +332,7 @@ fn text_despite_nul(posix: &str, data: &[u8]) -> Option<String> {
             _ => None,
         };
         if let Some(unit) = unit {
-            let units = rest.chunks_exact(2).map(|c| unit([c[0], c[1]]));
+            let units = rest.as_chunks::<2>().0.iter().map(|c| unit(*c));
             return Some(char::decode_utf16(units).map(|r| r.unwrap_or('\u{FFFD}')).collect());
         }
     }
