@@ -21,6 +21,30 @@ async function test(page, lang) {
   assert.equal(await picked.count(), 2);
   await cards.nth(3).click({ modifiers: ['Shift'] });
   assert.equal(await picked.count(), 4);
+
+  // Share starts from the cards picked in the library, listed first; with none picked it takes all.
+  const shared = () => page.locator('.share-list label').evaluateAll(rows => ({
+    on: rows.filter(r => r.querySelector('input').checked).map(r => r.dataset.arg),
+    top: rows.slice(0, 4).map(r => r.dataset.arg), rows: rows.length,
+  }));
+  const names = (await picked.evaluateAll(els => els.map(e => e.dataset.pick))).sort();
+  await click('shareOpen');
+  const share = await shared();
+  assert.deepEqual(share.on.slice().sort(), names);
+  assert.deepEqual(share.top.slice().sort(), names);
+  assert.equal(share.rows, total);
+  await page.locator('.share-list label').first().click();
+  assert.equal((await shared()).on.length, 3);
+  await click('shareNow');
+  await click('shareAgain');
+  assert.equal((await shared()).on.length, 3);
+  await click('shareClose');
+  assert.equal(await picked.count(), 4);
+  await click('pickNone');
+  await click('shareOpen');
+  assert.equal((await shared()).on.length, total);
+  await click('shareClose');
+  await check.click();
   await click('pickAll');
   assert.equal(await picked.count(), total);
   await click('pickNone');
@@ -55,6 +79,10 @@ async function test(page, lang) {
   await tab.filter({ hasText: '(2)' }).click();
   await count(2);
   await check.click();
+  // A selection inside the trash is not a library selection.
+  await click('shareOpen');
+  assert.equal((await shared()).on.length, total - 2);
+  await click('shareClose');
   await click('pickAll');
   await page.locator('#pick-bar [data-act="restore"]').click();
   await count(0);

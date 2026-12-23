@@ -1781,8 +1781,11 @@
   function openShare(slugs) {
     const all = S.snap.skills.map(s => s.slug);
     if (!all.length) { toast(t('공유할 스킬이 없어요 — 먼저 라이브러리에 스킬을 넣어 주세요'), true); return; }
-    const picked = (slugs && slugs.length ? slugs.filter(s => all.includes(s)) : all);
-    S.share = { picked: picked.length ? picked.slice() : all.slice(), busy: false, result: null };
+    const wanted = new Set(slugs || []);
+    const some = all.filter(s => wanted.has(s));
+    const picked = some.length ? some : all.slice();
+    // 고른 채로 연 스킬을 목록 맨 위에 모아요. 창 안에서 체크를 바꿔도 순서는 그대로예요.
+    S.share = { picked, first: new Set(picked), busy: false, result: null };
     renderModal();
   }
 
@@ -1800,7 +1803,7 @@
     renderModal();
     const r = await run(() => call('share_upload', { slugs: v.picked.slice() }));
     if (!r) { v.busy = false; renderModal(); return; }
-    S.share = { picked: v.picked, busy: false, result: r };
+    S.share = { ...v, busy: false, result: r };
     renderModal();
   }
 
@@ -1822,7 +1825,7 @@
       </div></div>`;
     }
     const all = S.snap.skills.map(s => s.slug);
-    const rows = all.map(s => `<label class="chk" data-act="sharePick" data-arg="${esc(s)}"><input type="checkbox"${v.picked.includes(s) ? ' checked' : ''}/><span class="mono">${esc(s)}</span></label>`).join('');
+    const rows = [...all.filter(s => v.first.has(s)), ...all.filter(s => !v.first.has(s))].map(s => `<label class="chk" data-act="sharePick" data-arg="${esc(s)}"><input type="checkbox"${v.picked.includes(s) ? ' checked' : ''}/><span class="mono">${esc(s)}</span></label>`).join('');
     return `${open(t('공유'))}
       <h3>${t('공유 링크 만들기')}</h3>
       <p>${t('고른 스킬을 ZIP 하나로 묶어 7자리 코드를 만들어요. 코드나 링크를 받은 사람은 가져오기에서 붙여 넣으면 라이브러리에 들어와요.')}</p>
@@ -2048,7 +2051,8 @@
     importFile: () => importPick('file'),
     importLink: () => importAny(),
     importGithub: () => importAny(),
-    shareOpen: () => openShare(),
+    // 카드에서 고른 스킬이 있으면 그것만 골라 둬요. 휴지통의 선택은 스킬 이름이 아니라 휴지통 id라서 쓰지 않아요.
+    shareOpen: () => openShare(inTrash() ? [] : [...selected]),
     shareSkill: el => openShare([el.dataset.arg]),
     shareAll: () => { const v = S.share; if (v) { v.picked = S.snap.skills.map(s => s.slug); renderModal(); } },
     shareNone: () => { const v = S.share; if (v) { v.picked = []; renderModal(); } },
@@ -2056,7 +2060,7 @@
     sharePick: el => toggleSharePick(el.dataset.arg),
     shareClose: () => closeShare(),
     shareBack: (el, e) => { if (e.target === el) closeShare(); },
-    shareAgain: () => { const v = S.share; if (v) { S.share = { picked: v.picked, busy: false, result: null }; renderModal(); } },
+    shareAgain: () => { const v = S.share; if (v) { S.share = { ...v, busy: false, result: null }; renderModal(); } },
     copyCode: () => copyShare('code'),
     copyLink: () => copyShare('link'),
     bulkOpen: el => openBulk(el.dataset.arg),
