@@ -70,6 +70,14 @@ kbd {
 .page-head h1.mono { font-family: var(--mono); font-size: 19px; letter-spacing: 0; }
 .page-head p { margin: 0; color: var(--text-2); font-size: 12.5px; }
 .page-head .actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+/* 라이브러리: 라벨은 묶음 위에 떠 있고, 줄 맞춤은 버튼끼리만 해요 */
+.page-head .lib-actions { flex-wrap: nowrap; align-items: center; padding-top: 18px; }
+.lib-actions .vsep { width: 1px; height: 18px; margin: 0 8px; background: var(--line-strong); }
+.import-group { position: relative; display: flex; gap: 8px; }
+.import-group .lbl {
+  position: absolute; left: 1px; bottom: 100%; margin-bottom: 4px; white-space: nowrap;
+  color: var(--text-2); font-size: 11px; line-height: 14px;
+}
 .back { display: inline-flex; align-items: center; gap: 4px; color: var(--text-3); font-size: 12px; cursor: pointer; border: 0; background: none; padding: 0; margin-bottom: 10px; }
 .back:hover { color: var(--text); }
 h2 { font-size: 13.5px; font-weight: 650; margin: 34px 0 12px; display: flex; align-items: center; gap: 8px; }
@@ -246,7 +254,7 @@ table.tbl { width: 100%; min-width: 300px; table-layout: fixed; border-collapse:
 /* 안내 문장 */
 .empty { color: var(--text-3); text-align: center; padding: 34px 16px; line-height: 1.7; }
 .empty b { color: var(--text-2); display: block; font-size: 13.5px; margin-bottom: 4px; }
-.empty .btns { display: flex; gap: 8px; justify-content: center; margin-top: 14px; }
+.empty .btns { display: flex; gap: 8px; justify-content: center; margin-top: 32px; }
 .note { color: var(--text-3); font-size: 12px; line-height: 1.55; }
 .tip-line { display: flex; gap: 8px; align-items: flex-start; color: var(--text-2); font-size: 12px; line-height: 1.55; }
 .tip-line .ic { margin-top: 2px; color: var(--text-3); }

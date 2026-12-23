@@ -314,8 +314,10 @@
     </div></div><div class="spacer"></div>`;
   }
 
-  const importButtons = () =>
-    btn('importFolder', t('폴더에서'), { icon: 'folder' }) + btn('importFile', t('파일에서'), { icon: 'file', title: t('ZIP · .skill · .md 파일 — .md 하나만 있어도 스킬이 돼요') }) + btn('importLink', t('링크·코드에서'), { icon: 'link' });
+  /** '가져오기' 라벨을 위에 얹은 버튼 묶음. 라벨은 화면 낭독기에 묶음 이름으로만 한 번 읽혀요. */
+  const importGroup = () => `<div class="import-group" role="group" aria-label="${t('가져오기')}">
+      <span class="lbl" aria-hidden="true">${t('가져오기')}</span>
+      ${btn('importFolder', t('폴더'), { icon: 'folder' })}${btn('importFile', t('Markdown'), { icon: 'file', title: t('ZIP · .skill · .md 파일 — .md 하나만 있어도 스킬이 돼요') })}${btn('importLink', t('링크·코드'), { cls: 'primary', icon: 'link' })}</div>`;
 
   /** 라이브러리 전체를 에이전트(설치 위치) 하나에 한 번에 설치하는 버튼. */
   const bulkBtn = () => (S.snap.skills.length && enabledTargets().length)
@@ -537,13 +539,13 @@
       ? S.trash.length ? `<div class="grid-cards pick-grid">${S.trash.map(trashCard).join('')}</div>`
         : `<div class="card"><div class="empty">${t('휴지통이 비어 있어요')}</div></div>`
       : !total
-      ? `<div class="card"><div class="empty"><b>${t('아직 스킬이 없어요')}</b>${t('새로 만들거나, 폴더·파일(ZIP·.md)·링크에서 가져오거나, 설치 위치에 있는 스킬을 가져와 보세요.')}<br/>${t('스킬 폴더나 ZIP, .md 파일을 이 창에 끌어다 놓아도 돼요.')}
-          <div class="btns">${btn('createOpen', t('새 스킬'), { cls: 'primary', icon: 'plus' })}${importButtons()}</div></div></div>`
+      ? `<div class="card"><div class="empty"><b>${t('아직 스킬이 없어요')}</b>${t('폴더·파일(ZIP·.md)·링크에서 가져오거나, 설치 위치에 있는 스킬을 가져와 보세요.')}<br/>${t('스킬 폴더나 ZIP, .md 파일을 이 창에 끌어다 놓아도 돼요.')}
+          <div class="btns">${importGroup()}</div></div></div>`
       : list.length ? `<div class="grid-cards pick-grid">${list.map(s => tile(s.slug, s.slug, skillCard(s))).join('')}</div>`
         : `<div class="card"><div class="empty"><b>${t('찾는 스킬이 없어요')}</b>${t('검색어나 필터를 바꿔 보세요.')}</div></div>`;
     return `<div class="page">
       <div class="page-head"><div class="t"><h1>${t('라이브러리')}</h1><p>${t('스킬 원본을 모아 두는 곳이에요. 여기서 고치고, 필요한 곳에 설치해요.')}</p></div>
-        <div class="actions">${importButtons()}${total ? btn('shareOpen', t('공유'), { icon: 'share' }) : ''}${btn('createOpen', t('새 스킬'), { cls: 'primary', icon: 'plus' })}</div></div>
+        <div class="actions lib-actions">${total ? btn('shareOpen', t('공유'), { icon: 'share' }) + '<span class="vsep" aria-hidden="true"></span>' : ''}${importGroup()}</div></div>
       ${S.creating ? createCard() : ''}
       <div class="toolbar">
         ${inTrash() ? '' : `<div class="search">${I.search}<input class="inp" id="q" data-model="q" value="${esc(S.q)}" placeholder="${t('이름·설명·태그 검색')}" autocomplete="off" spellcheck="false"/></div>`}
