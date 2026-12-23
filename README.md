@@ -90,7 +90,7 @@ Configure the CLI's AI provider and API key in its own settings. Depending on th
 | Trust signals | 14 | Repository age, stars, commit history, license, forks and npm/PyPI reputation — GitHub and registry metadata only; skipped for local files |
 | **Total** | **65** | |
 
-The 62 upstream rules are ported from `mcp-firewall` v0.1.0; the 3 Skills-Library rules are:
+The 62 upstream rules are ported from `mcp-firewall` v0.1.0, with some adjustments; the 3 Skills-Library rules are:
 
 - `PI-012` **MCP tool poisoning** (High) — hidden directives in tool descriptions that could steer the agent before a call.
 - `SC-014` **Dependency source redirection** (Medium) — package registry overrides (`--index-url`, `--registry`) and direct Git dependencies.
@@ -144,7 +144,7 @@ When a new version is available, the app shows its release notes before anything
 
 **Patch Notes — earlier releases from General settings**
 
-<p align="center"><img src="docs/screenshots/patch-notes.png" width="860" alt="Patch Notes dialog listing v0.1.42 with its release notes and v0.1.41 collapsed below" /></p>
+<p align="center"><img src="docs/screenshots/patch-notes.png" width="860" alt="Patch Notes dialog listing v0.1.25 with its release notes and v0.1.24 collapsed below" /></p>
 
 > **Windows SmartScreen warning** — the installer is not signed with a paid code-signing certificate yet, so Windows may show
 > *“Windows protected your PC”* the first time. Click **More info → Run anyway**.
@@ -171,14 +171,16 @@ When a new version is available, the app shows its release notes before anything
 - **Import from GitHub** — paste a repository or folder URL (`https://github.com/owner/repo` or `…/tree/branch/path`).
   Every folder with a `SKILL.md` is downloaded, validated and added to the library. Folders, ZIP and `.skill` files work too, and so does a single `.md` file (missing frontmatter is filled in from the file name and first paragraph) —
   even by drag and drop. On first launch, skills that are already installed are copied into the library (originals untouched).
+  The library header groups the import buttons under **Import**: **Folder**, **Markdown** (ZIP, `.skill` or `.md`) and **Link / Code** (GitHub URL, share code or link).
 - **Security Gatekeeper before import and install** — every skill is statically scanned by a **built-in Rust port of [mcp-firewall](https://github.com/cheapbutsimilar/mcp-firewall)**
   (6 engines · 65 rules, zero-execution, offline, no Node.js needed) and rated **SAFE / CAUTION / BLOCK** with a 0–100 risk score. If NVIDIA's `skillspector` CLI is installed, **Deep Scan (SkillSpector)** runs a second, AI-assisted scan on request and shows its report separately. See [Security Gatekeeper](#security-gatekeeper).
 - **Patch notes before updates** — the app checks for updates and shows the release notes with **Update now** / **Later** before installing; earlier releases are under **General › Patch Notes**. See [Patch notes and update prompts](#patch-notes-and-update-prompts).
 - **Multi-select and bulk delete** — tick a card's checkbox or drag a selection box across the grid (Shift adds, Ctrl/⌘ toggles), then delete the whole batch behind a confirmation dialog. See [Multi-select, drag box & Trash](#multi-select-drag-box--trash).
 - **Trash with one-click restore** — anything deleted moves to the **Trash (n)** tab, where each skill can be restored with one click or deleted permanently. Installed copies and symlinks are kept by default. See [Multi-select, drag box & Trash](#multi-select-drag-box--trash).
-- **Share with a code** — pick some skills or the whole library and press **Share**: you get a 7-character code like `AB3K9MZ`
+- **Share with a code** — tick some cards in the library and press **Share**: the skills you picked come preselected and listed first (with nothing picked it starts from the whole library). You get a 7-character code like `AB3K9MZ`
   and a link. On another computer, paste either one into **Import** and the same skills land in that library — validation and
   duplicate handling work exactly like a ZIP import. Bundles hold up to 2 MB and expire after 30 days.
+- **New skill** — press <kbd>Ctrl+N</kbd> (<kbd>⌘N</kbd> on macOS) to start a blank skill; the shortcut hint stays at the bottom of the sidebar.
 - **Edit** — edit with a form (name · description · body) or the raw `SKILL.md`, plus bundled scripts and reference files.
   Rules (64-char lowercase-hyphen names, 1024-char descriptions, no XML tags …) are checked live as you type.
 - **Claude app** — claude.ai and Claude desktop have no skills folder, so you upload a ZIP. One click builds it, and the app
@@ -188,10 +190,6 @@ When a new version is available, the app shows its release notes before anything
 - **Safe by default** — anything deleted or overwritten is moved to a trash folder, so mistakes can be undone.
 - **Search anywhere** — <kbd>Ctrl+Alt+K</kbd> (<kbd>⌥⌘K</kbd> on macOS) opens the window with the search box focused. The app lives in the tray and tells you about new skills.
 - **English and Korean** — follows your OS language, switchable under **General › Language**.
-
-**Demo — import a skill from a GitHub URL, install it to every agent at once, compare an edited copy and share the library with a 7-character code**
-
-<p align="center"><img src="docs/screenshots/demo.gif" width="860" alt="Demo: import a skill from a GitHub URL, install it to every agent at once, compare an edited copy and share the library with a 7-character code" /></p>
 
 ### Screens
 
@@ -257,7 +255,7 @@ When a new version is available, the app shows its release notes before anything
 
 <p align="center"><img src="docs/assets/library-multi-trash.gif" width="860" alt="Drag a purple selection box across four skill cards, confirm &quot;Move 4 skill(s) to the trash?&quot;, then open Trash (4) and press Restore on one skill" /></p>
 
-- **Drag a box or tick cards** — drag on empty space in the library grid to select every card the box touches (hold Shift to add, Ctrl/⌘ to toggle).
+- **Drag a box or tick cards** — drag from any blank spot on the library page (header, toolbar gaps, margins, gutters) to select every card the box touches; dragging across a card by more than 4 px starts the same box, while a plain click still opens the card (hold Shift to add, Ctrl/⌘ to toggle).
   You can also tick the checkbox on a card, or Shift-click for a range. While a selection is active, a plain click toggles a card instead of opening it.
 - **Pick bar** — shows **n selected · Select all · Clear selection · Delete** at the bottom of the library.
 - **Confirmed bulk delete** — **Delete** asks *“Move n skill(s) to the trash?”* with the skill names listed, and an optional checkbox to also remove unmodified installed copies from enabled apps.

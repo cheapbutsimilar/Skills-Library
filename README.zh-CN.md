@@ -140,7 +140,7 @@ uv tool install --python 3.13 skillspector
 
 **General › Patch Notes — 以前版本的更新说明**
 
-<p align="center"><img src="docs/screenshots/patch-notes.png" width="860" alt="展开 v0.1.42 的更新说明、下方折叠 v0.1.41 的 Patch Notes 对话框" /></p>
+<p align="center"><img src="docs/screenshots/patch-notes.png" width="860" alt="展开 v0.1.25 的更新说明、下方折叠 v0.1.24 的 Patch Notes 对话框" /></p>
 
 > **关于 Windows SmartScreen 警告** — 安装程序暂未使用付费代码签名证书，首次运行时 Windows 可能提示
 > “Windows 已保护你的电脑”。点击 **更多信息 → 仍要运行** 即可。
@@ -167,14 +167,16 @@ uv tool install --python 3.13 skillspector
 - **从 GitHub 导入** — 粘贴仓库或子文件夹地址（`https://github.com/owner/repo` 或 `…/tree/branch/path`），
   应用会下载其中包含 `SKILL.md` 的文件夹、进行校验并直接加入资料库。也支持文件夹、ZIP、`.skill` 文件和单个 `.md` 文件以及拖放。
   首次启动时，会把已经安装的技能复制到资料库（原件保持不变）。
+  资料库顶部的 **导入** 分组包含 **文件夹**、**Markdown**（ZIP、`.skill` 或 `.md`）和 **链接·代码**（GitHub 地址、共享代码或链接）。
 - **导入与安装前的安全守门人** — 所有技能都会由应用内置的 **[mcp-firewall](https://github.com/cheapbutsimilar/mcp-firewall) Rust 移植版**
   （6 个引擎 · 65 条规则，零执行 · 离线，无需 Node.js）进行静态扫描，并以 **SAFE / CAUTION / BLOCK** 和 0–100 风险分给出判定。如果安装了 NVIDIA 的 `skillspector` CLI，还可以用 **Deep Scan (SkillSpector)** 单独查看 AI 辅助的第二阶段扫描结果。详见[安全守门人](#安全守门人)。
 - **更新前查看更新说明** — 发现新版本时，应用会在安装前显示更新说明和 **Update now** / **Later**；以前的版本可在 **General › Patch Notes** 查看。详见[补丁说明与更新提示](#补丁说明与更新提示)。
 - **多选与批量删除** — 勾选卡片上的复选框，或在资料库网格中拖出选择框（Shift 追加，Ctrl/⌘ 切换）来选中多个技能，再经过确认对话框一次性删除。详见[多选、拖拽框与回收站](#多选拖拽框与回收站)。
 - **回收站与一键恢复** — 删除的技能会移到 **回收站 (n)** 标签页，在那里可以一键恢复或永久删除。默认保留已安装的副本和符号链接。详见[多选、拖拽框与回收站](#多选拖拽框与回收站)。
-- **用代码共享** — 选择部分技能或整个资料库并点击 **共享**，会得到一个像 `AB3K9MZ` 的 7 位代码和一个链接。
+- **用代码共享** — 在资料库中勾选卡片后点击 **共享**，所选技能会预先选中并排在列表最前（没有选择时从整个资料库开始），随即得到一个像 `AB3K9MZ` 的 7 位代码和一个链接。
   在另一台电脑上把它粘贴到 **导入** 中，同样的技能就会加入那个资料库；校验与重复处理与 ZIP 导入相同。
   共享包最大 2 MB，30 天后自动过期。
+- **新建技能** — 按 <kbd>Ctrl+N</kbd>（macOS 上为 <kbd>⌘N</kbd>）新建空白技能，侧边栏底部一直显示这个快捷键提示。
 - **编辑** — 可用表单（name・description・正文）或 `SKILL.md` 原文编辑，也能编辑脚本和参考文档。
   输入时实时检查规则（64 字符的小写连字符名称、1024 字符描述、禁止 XML 标签等）。
 - **Claude 应用** — claude.ai 与 Claude 桌面端没有技能文件夹，需要上传 ZIP。一键生成 ZIP，资料库变化后会提醒你重新上传。
@@ -183,10 +185,6 @@ uv tool install --python 3.13 skillspector
 - **安全** — 删除或覆盖的内容都会移到回收站文件夹，随时可以恢复。
 - **随处搜索** — 按 <kbd>Ctrl+Alt+K</kbd>（macOS 上为 <kbd>⌥⌘K</kbd>）打开窗口并直接搜索。应用常驻托盘，发现新技能时会通知你。
 - **英语与韩语界面** — 跟随系统语言，也可在 **General › Language** 中切换。
-
-**演示 — 从 GitHub 地址导入技能，一键安装到所有智能体，比较被修改的副本并覆盖，再用 7 位代码分享**
-
-<p align="center"><img src="docs/screenshots/demo.gif" width="860" alt="演示：从 GitHub 地址导入技能，一键安装到所有智能体，比较被修改的副本并覆盖，再用 7 位代码分享" /></p>
 
 ### 画面
 
@@ -252,7 +250,7 @@ uv tool install --python 3.13 skillspector
 
 <p align="center"><img src="docs/assets/library-multi-trash.gif" width="860" alt="在四张技能卡片上拖出紫色选择框，经过“将 4 个技能移到回收站？”确认对话框后移入回收站，再在回收站 (4) 标签页中恢复其中一个技能" /></p>
 
-- **拖框选择或勾选** — 在资料库网格的空白处拖动，选择框碰到的卡片都会被选中（Shift 追加，Ctrl/⌘ 切换）。
+- **拖框选择或勾选** — 在资料库页面的任意空白处（顶部、工具栏空隙、边距、间隙）拖动即可选中选择框碰到的卡片；在卡片上拖动超过 4px 也会启动同样的框选，普通点击仍会打开卡片（Shift 追加，Ctrl/⌘ 切换）。
   也可以勾选卡片上的复选框，或按住 Shift 点击选择范围。选择进行中时，普通点击卡片不会打开它，而是切换选中状态。
 - **选择栏** — 资料库底部显示 **已选 n 个 · 全选 · 取消选择 · 删除**。
 - **确认后批量删除** — 点击 **删除** 后会弹出列出技能名称的 *“将 n 个技能移到回收站？”* 确认对话框，

@@ -328,14 +328,14 @@
   }
   const isBlocked = slug => !!lib[slug] && lib[slug].sec === 'block';
   const blockedMsg = slug => L(`${slug}: 보안 검사에서 차단(BLOCK) 판정을 받았어요 — 검사 결과를 확인한 뒤에 설치해 주세요`, `${slug}: the security scan verdict is BLOCK — review the findings before installing`);
-  // 가져오기 게이트: 이름에 block · malicious / caution · risky가 들어 있으면 그 판정으로 붙잡아 둬요.
+  // 가져오기 게이트: 이름에 block · malicious · quick-deploy / caution · risky가 들어 있으면 그 판정으로 붙잡아 둬요.
   // ?importsec=caution|block 을 주면 이름과 상관없이 그 판정이 돼요 (스크린샷 재현용).
   const pendingImports = {};
   let pendingSeq = 0;
   const importKind = name => {
     const forced = (qs0.get('importsec') || '').toLowerCase();
     if (forced === 'caution' || forced === 'block') return forced;
-    return /block|malicious/i.test(name) ? 'block' : /caution|risky/i.test(name) ? 'caution' : '';
+    return /block|malicious|quick-deploy/i.test(name) ? 'block' : /caution|risky/i.test(name) ? 'caution' : '';
   };
   /** 스킬 하나를 가져와요. SAFE면 라이브러리에 넣고 이름을, 아니면 확인을 기다리는 건을 `out`에 담아요. */
   function gateImport(out, base, entry, source) {
@@ -555,8 +555,8 @@
       return { snapshot: changed(), errors };
     },
     init: () => ({
-      settings: clone(settings), snapshot: snapshot(), version: '0.1.0', platform: qs.get('platform') || 'windows', release: true,
-      update: qs.get('update') ? { version: '0.1.42', notes: L('보안 검사 개선', 'Improved security scans') } : null,
+      settings: clone(settings), snapshot: snapshot(), version: qs.get('version') || '0.1.25', platform: qs.get('platform') || 'windows', release: true,
+      update: qs.get('update') ? { version: '0.1.25', notes: L('라이브러리에서 고른 스킬로 공유를 시작해요\n\n- 라이브러리에서 카드를 골라 둔 채 공유를 누르면, 그 스킬이 미리 선택되고 목록 맨 위에 나와요. 아무것도 안 골랐으면 전체로 시작해요.', 'Start sharing from the skills picked in the library\n\n- Pick some cards in the library, then press Share: those skills come preselected and listed first. With nothing picked it still starts from the whole library.') } : null,
       dataDir: '/home/me/.local/share/com.cheapbutsimilar.skillslibrary',
       defaultLibrary: '/home/me/.local/share/com.cheapbutsimilar.skillslibrary/library', hotkeyError: null, firstRun: false,
       firstImported: qs.get('welcome') ? 4 : 0,
@@ -815,8 +815,8 @@
     patch_notes: () => {
       if (qs.has('offline')) throw new Error('offline');
       return { entries: [
-        { version: '0.1.42', notes: L('보안 검사 개선', 'Improved security scans') },
-        { version: '0.1.41', notes: L('휴지통 추가', 'Added trash') },
+        { version: '0.1.25', notes: L('라이브러리에서 고른 스킬로 공유를 시작해요\n\n- 라이브러리에서 카드를 골라 둔 채 공유를 누르면, 그 스킬이 미리 선택되고 목록 맨 위에 나와요. 아무것도 안 골랐으면 전체로 시작해요.', 'Start sharing from the skills picked in the library\n\n- Pick some cards in the library, then press Share: those skills come preselected and listed first. With nothing picked it still starts from the whole library.') },
+        { version: '0.1.24', notes: L('가져오기 중심으로 라이브러리 헤더 정리\n\n- 헤더를 공유 | 가져오기(폴더 · Markdown · 링크·코드)로 다시 묶고, + 새 스킬 버튼은 빼서 Ctrl/⌘+N으로만 만들어요.', 'Regroup the library header around importing\n\n- The header is now Share | Import (Folder · Markdown · Link / Code); the + New skill button is gone, so create one with Ctrl/⌘+N.') },
       ], more: false };
     },
     update_check: () => null,
