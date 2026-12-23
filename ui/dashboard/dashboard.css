@@ -72,11 +72,18 @@ kbd {
 .page-head .actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 /* 라이브러리: 라벨은 묶음 위에 떠 있고, 줄 맞춤은 버튼끼리만 해요 */
 .page-head .lib-actions { flex-wrap: nowrap; align-items: center; padding-top: 18px; }
+/* 좁은 창에서는 버튼 묶음을 제목 아래 줄로 내려요 */
+.page-head:has(.lib-actions) { flex-wrap: wrap; row-gap: 8px; }
+.page-head:has(.lib-actions) .t { flex-basis: 240px; }
 .lib-actions .vsep { width: 1px; height: 18px; margin: 0 8px; background: var(--line-strong); }
 .import-group { position: relative; display: flex; gap: 8px; }
 .import-group .lbl {
   position: absolute; left: 1px; bottom: 100%; margin-bottom: 4px; white-space: nowrap;
   color: var(--text-2); font-size: 11px; line-height: 14px;
+}
+@media (max-width: 1000px) {
+  .page-head .lib-actions, .lib-actions .import-group { gap: 6px; }
+  .lib-actions .vsep { margin: 0; }
 }
 .back { display: inline-flex; align-items: center; gap: 4px; color: var(--text-3); font-size: 12px; cursor: pointer; border: 0; background: none; padding: 0; margin-bottom: 10px; }
 .back:hover { color: var(--text); }
@@ -525,6 +532,17 @@ body.mac .win-ctl { display: none; }
 .sec-foot .tag { gap: 6px; }
 .sec-foot .tag .num { color: var(--text-3); }
 .sec-foot .tag.attn .num { color: inherit; }
+
+/* JSON 백업 */
+.bk-list { gap: 0; padding: 0 12px; background: var(--bg-input); border: 1px solid var(--line); border-radius: 10px; }
+.bk-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 10px 0; }
+.bk-row + .bk-row { border-top: 1px solid var(--line); }
+.bk-row small { grid-column: 1 / -1; color: var(--text-3); overflow-wrap: anywhere; }
+.bk-row small.warn-t { color: var(--warn); }
+.bk-t { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.bk-t > .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bk-row .seg button { height: 24px; padding: 0 9px; font-size: 12px; }
+.export-notes { max-height: 240px; overflow: auto; overflow-wrap: anywhere; }
 
 /* Library and trash selection */
 .pick-grid { padding: 10px 10px 56px; margin: -10px; user-select: none; }
