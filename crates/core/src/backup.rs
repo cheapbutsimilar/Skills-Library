@@ -269,7 +269,9 @@ fn export_skill(lib: &Library, slug: &str, scrub: &Scrubber) -> Result<BackupSki
         let bytes = fs::read(&abs).map_err(read_error)?;
         // 예전 이름 규칙(skill.md)은 가져오기와 같이 SKILL.md로 맞춰요.
         let is_main = rel == SKILL_FILE || (rel == "skill.md" && !has_upper);
-        match String::from_utf8(bytes) {
+        // NUL이 든 파일은 UTF-8로 읽혀도 바이너리로 봐요. BOM 없는 UTF-16 영문이 그래요.
+        let text = if bytes.contains(&0) { Err(bytes) } else { String::from_utf8(bytes).map_err(|e| e.into_bytes()) };
+        match text {
             Ok(text) => {
                 let text = match scrub.scrub(&text) {
                     Some(clean) => {
@@ -284,9 +286,8 @@ fn export_skill(lib: &Library, slug: &str, scrub: &Scrubber) -> Result<BackupSki
                     files.push(BackupFile { path: rel, encoding: Encoding::Utf8, content: text });
                 }
             }
-            Err(e) => {
+            Err(bytes) => {
                 // 바이너리는 고쳐 쓸 수 없어서, 비밀값이나 경로가 보이면 통째로 빼요 (NUL을 지워서 UTF-16 글도 봐요).
-                let bytes = e.into_bytes();
                 let visible: Vec<u8> = bytes.iter().copied().filter(|b| *b != 0).collect();
                 if is_main || scrub.scrub(&String::from_utf8_lossy(&visible)).is_some() {
                     omitted.push(rel);
@@ -667,6 +668,8 @@ mod tests {
         t.write("lib/a/.env.example", "X=");
         t.write("lib/a/keys/id_ed25519", "k");
         fs::write(t.path().join("lib/a/app.bin"), format!("\0\u{1}{gh}").as_bytes().iter().copied().chain([0xff]).collect::<Vec<_>>()).unwrap();
+        let utf16: Vec<u8> = format!("t={gh}").encode_utf16().flat_map(u16::to_le_bytes).collect();
+        fs::write(t.path().join("lib/a/utf16.ini"), utf16).unwrap();
         let b = export_all(&Library::new(t.path().join("lib")));
         let raw = String::from_utf8(json(&b)).unwrap();
         for bad in [gh.as_str(), ant.as_str(), "MIIdef456", "hunter2", "s3cr3tpw", "/home/me/", "/mnt/work", &t.path().to_string_lossy()] {
@@ -676,7 +679,7 @@ mod tests {
         assert!(s.skill_md.contains("cd ~/work && ls /home/menu"), "{}", s.skill_md);
         assert!(s.skill_md.contains("open [library]/a"));
         assert_eq!(s.redacted, ["SKILL.md", "run.sh"]);
-        assert_eq!(s.omitted, [".env", "app.bin", "keys/id_ed25519"]);
+        assert_eq!(s.omitted, [".env", "app.bin", "keys/id_ed25519", "utf16.ini"]);
         let paths: Vec<_> = s.files.iter().map(|f| f.path.as_str()).collect();
         assert_eq!(paths, [".env.example", "clean.md", "run.sh"]);
         assert!(parse(raw.as_bytes()).is_ok());
