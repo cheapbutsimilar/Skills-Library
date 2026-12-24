@@ -5,7 +5,7 @@
   'use strict';
 
   const api = window.skillsLib;
-  const { esc, bytes, ago, debounce, accelFromEvent, accelLabel, modKey } = window.SL_UTIL;
+  const { esc, bytes, ago, clock, debounce, accelFromEvent, accelLabel, modKey } = window.SL_UTIL;
   const { I, agentBadge } = window.SL_ICONS;
   const TH = window.SL_THEME;
   const L10N = window.SL_I18N;
@@ -58,6 +58,52 @@
     return `<span class="tag ${d.cls}">${d.label}</span>`;
   };
   const isAttn = st => st === 'targetModified' || st === 'conflict' || st === 'foreign';
+
+  // ── 확인 필요한 설치본: 어느 쪽이 더 최신인지 (판단은 Rust core의 sync::drift가 해요) ──
+  const driftOf = (slug, tid) => { const s = skillBy(slug); return s && s.drift && s.drift[tid]; };
+  /** 상태와 방향: '설치본이 더 최신 · 5분 전' / '라이브러리가 더 최신 · …' / '양쪽 내용 다름' */
+  function syncLabel(slug, tid) {
+    const st = (skillBy(slug) || { installs: {} }).installs[tid];
+    const d = driftOf(slug, tid);
+    if (!d) return stLabel(st);
+    if (d.newer === 'installed') return `${t('설치본이 더 최신')} · ${ago(d.installed.updated)}`;
+    if (d.newer === 'library') return `${t('라이브러리가 더 최신')} · ${ago(d.library.updated)}`;
+    return t('양쪽 내용 다름');
+  }
+  function syncTag(slug, tid) {
+    const st = skillBy(slug).installs[tid];
+    if (!driftOf(slug, tid)) return stTag(st);
+    // 양쪽 다 바뀌었거나 이름만 같은 스킬이면 방향만으로는 모자라서 옆에 같이 적어요.
+    return `<span class="tag warn">${syncLabel(slug, tid)}</span>${st === 'targetModified' ? '' : ` <span class="tag muted">${stLabel(st)}</span>`}`;
+  }
+  /** 한쪽 요약 조각. 파일 수는 양쪽이 다를 때만 넣어요. */
+  function sideFacts(d, key) {
+    const x = d[key];
+    return {
+      time: clock(x.updated),
+      size: [x.version ? 'v' + esc(x.version) : '', t('{n}줄', { n: x.lines }),
+        d.library.files !== d.installed.files ? t('파일 {n}개', { n: x.files }) : ''].filter(Boolean),
+    };
+  }
+  /** '라이브러리 51줄 (15:29) ↔ 설치본 140줄 (18:44)' */
+  function driftLine(d) {
+    const one = (label, key) => { const f = sideFacts(d, key); return `${label} <b>${f.size.join(' · ')}</b> (${f.time})`; };
+    return `${one(t('라이브러리'), 'library')} ↔ ${one(t('설치본'), 'installed')}`;
+  }
+  /** 같은 스킬이 설치된 다른 곳들. `differ`는 라이브러리와 다른 곳이에요. */
+  function otherCopies(slug, tid) {
+    const s = skillBy(slug);
+    const all = enabledTargets().filter(x => x.id !== tid && s.installs[x.id] && s.installs[x.id] !== 'notInstalled');
+    return { all, differ: all.filter(x => s.installs[x.id] !== 'synced') };
+  }
+  function othersLine(slug, tid) {
+    const { all, differ } = otherCopies(slug, tid);
+    if (!all.length) return '';
+    const names = (differ.length ? differ : all).map(x => `${tName(x)}: ${syncLabel(slug, x.id)}`).join('\n');
+    return `<span class="others${differ.length ? ' differ' : ''}" title="${esc(names)}">${differ.length
+      ? t('다른 설치 위치 {n}곳도 다름', { n: differ.length })
+      : t('다른 설치 위치 {n}곳은 라이브러리와 같음', { n: all.length })}</span>`;
+  }
 
   // 라이브러리 전체를 설치 위치 하나에 설치할 때의 숫자 (설치 안 됨 / 업데이트 있음 / 따로 바뀜)
   function bulkStats(tid) {
@@ -190,20 +236,31 @@
     return items;
   }
 
-  // 설치본이 바뀐 행: 비교 · 가져오기 · 덮어쓰기
+  // 설치본이 바뀐 행: 비교 · 설치본으로 갱신 · 라이브러리로 되돌리기. 더 최신인 쪽으로 맞추는 버튼을 강조해요.
+  const PULL = () => ({ label: t('설치본으로 갱신'), title: t('설치본 → 라이브러리: 설치본 내용으로 라이브러리를 바꿔요 (지금 라이브러리는 휴지통에 백업)') });
+  const REVERT = () => ({ label: t('라이브러리로 되돌리기'), title: t('라이브러리 → 설치본: 라이브러리 내용으로 설치본을 덮어써요 (지금 설치본은 휴지통에 백업)') });
+  const newerCls = (slug, tid, side) => ((driftOf(slug, tid) || {}).newer === side ? 'primary' : '');
   const attnActions = (slug, tid) =>
     btn('diffOpen', t('비교'), { cls: 'sm', icon: 'diff', arg: slug, arg2: tid, title: t('라이브러리 원본과 설치본의 차이를 봐요') }) +
-    btn('pull', t('가져오기'), { cls: 'sm', arg: slug, arg2: tid, title: t('설치본 내용을 라이브러리로 가져와요') }) +
-    btn('overwrite', t('덮어쓰기'), { cls: 'sm', arg: slug, arg2: tid, title: t('라이브러리 내용으로 덮어써요 (설치본은 휴지통에 백업)') });
+    btn('pull', PULL().label, { cls: `sm ${newerCls(slug, tid, 'installed')}`, arg: slug, arg2: tid, title: PULL().title }) +
+    btn('overwrite', REVERT().label, { cls: `sm ${newerCls(slug, tid, 'library')}`, arg: slug, arg2: tid, title: REVERT().title });
+
+  /** 확인이 필요한 설치본은 두 줄로 그려요: 이름·상태 / 양쪽 요약·버튼. `lead`는 상태 앞의 칸, `cols`는 그 개수예요. */
+  function attnRow({ slug, tid, lead, cols, attrs = '', tags = '', more = '' }) {
+    const d = driftOf(slug, tid);
+    const pad = cols > 1 ? `<td colspan="${cols - 1}"></td>` : '';
+    return `<tr ${attrs} data-attn>${lead}<td colspan="2">${syncTag(slug, tid)}${tags}</td></tr>
+      <tr ${attrs} data-attn-sub>${pad}<td colspan="3"><div class="drift"><div class="note">${d ? `<span>${driftLine(d)}</span>` : ''}${othersLine(slug, tid)}</div>
+        <div class="acts">${attnActions(slug, tid)}${more}</div></div></td></tr>`;
+  }
 
   function todoRow(it) {
     if (it.kind === 'sync') {
-      const acts = it.st === 'libraryNewer'
-        ? btn('install', t('업데이트'), { cls: 'sm primary', arg: it.s.slug, arg2: it.t.id })
-        : attnActions(it.s.slug, it.t.id);
-      return `<tr class="click" data-act="open" data-arg="${esc(it.s.slug)}"><td>${agentBadge(it.t.agent)}</td>
-        <td class="nm"><span class="mono">${esc(it.s.slug)}</span><small>${esc(tName(it.t))} · ${esc(it.t.path)}</small></td>
-        <td>${stTag(it.st)}</td><td><div class="acts">${acts}</div></td></tr>`;
+      const attrs = `class="click" data-act="open" data-arg="${esc(it.s.slug)}"`;
+      const lead = `<td>${agentBadge(it.t.agent)}</td>
+        <td class="nm"><span class="mono">${esc(it.s.slug)}</span><small>${esc(tName(it.t))} · ${esc(it.t.path)}</small></td>`;
+      if (isAttn(it.st)) return attnRow({ slug: it.s.slug, tid: it.t.id, lead, cols: 2, attrs });
+      return `<tr ${attrs}>${lead}<td>${stTag(it.st)}</td><td><div class="acts">${btn('install', t('업데이트'), { cls: 'sm primary', arg: it.s.slug, arg2: it.t.id })}</div></td></tr>`;
     }
     if (it.kind === 'app') {
       return `<tr class="click" data-act="open" data-arg="${esc(it.s.slug)}"><td>${agentBadge('claude-app')}</td>
@@ -281,7 +338,7 @@
     const pips = enabledTargets().map(tg => {
       const st = s.installs[tg.id];
       const cls = st === 'libraryNewer' ? 'on attn' : isAttn(st) ? 'on warn' : st && st !== 'notInstalled' ? 'on' : '';
-      return `<span class="pip ${cls}" title="${esc(tName(tg))}: ${stLabel(st)}">${agentBadge(tg.agent)}</span>`;
+      return `<span class="pip ${cls}" title="${esc(tName(tg))}: ${syncLabel(s.slug, tg.id)}">${agentBadge(tg.agent)}</span>`;
     }).join('');
     const e = errCount(s), w = warnCount(s);
     return `<button class="skill" data-act="open" data-arg="${esc(s.slug)}">
@@ -570,9 +627,15 @@
     switch (st) {
       case 'notInstalled': return a('install', t('설치'), 'sm primary');
       case 'synced': return a('uninstall', t('제거'), 'sm ghost', t('설치 위치에서 휴지통으로 옮겨요'));
-      case 'libraryNewer': return a('install', t('업데이트'), 'sm primary') + a('uninstall', t('제거'), 'sm ghost');
-      default: return attnActions(s.slug, tg.id);
+      default: return a('install', t('업데이트'), 'sm primary') + a('uninstall', t('제거'), 'sm ghost');
     }
+  }
+  function targetRow(s, tg) {
+    const attrs = `data-target-row="${esc(tg.id)}"`;
+    const lead = `<td>${agentBadge(tg.agent)}</td><td class="nm">${esc(tName(tg))}<small class="mono">${esc(tg.path)}/${esc(s.slug)}</small></td>`;
+    const st = s.installs[tg.id];
+    if (isAttn(st)) return attnRow({ slug: s.slug, tid: tg.id, lead, cols: 2, attrs });
+    return `<tr ${attrs}>${lead}<td>${stTag(st)}</td><td><div class="acts">${targetActions(s, tg)}</div></td></tr>`;
   }
 
   function tabInstall(s) {
@@ -588,8 +651,7 @@
       ${btn('installAll', pending ? t('{n}곳에 모두 설치', { n: pending }) : t('모두 설치됨'), { cls: pending ? 'primary' : '', icon: 'download', arg: s.slug, disabled: !pending, id: 'install-all' })}</div>` : '';
     return `${bulk}<div class="card flush"><table class="tbl"><colgroup><col class="c-agent"/><col/><col class="c-status"/><col class="c-act"/></colgroup>
         <thead><tr><th></th><th>${t('설치 위치')}</th><th>${t('상태')}</th><th class="r">${t('동작')}</th></tr></thead><tbody>
-        ${ts.map(tg => `<tr data-target-row="${esc(tg.id)}"><td>${agentBadge(tg.agent)}</td><td class="nm">${esc(tName(tg))}<small class="mono">${esc(tg.path)}/${esc(s.slug)}</small></td>
-          <td>${stTag(s.installs[tg.id])}</td><td><div class="acts">${targetActions(s, tg)}</div></td></tr>`).join('')}
+        ${ts.map(tg => targetRow(s, tg)).join('')}
         <tr><td>${agentBadge('claude-app')}</td><td class="nm">${t('Claude 앱')}<small>${t('claude.ai · 데스크톱 — 설정 › 기능 › 스킬에서 ZIP을 올려요')}</small></td>
           <td>${stTag(appSt, true)}</td><td><div class="acts">${btn('exportZip', t('ZIP 내보내기'), { cls: `sm ${appSt === 'libraryNewer' ? 'primary' : ''}`, arg: s.slug })}${btn('openClaudeApp', '', { cls: 'sm icon', icon: 'link', title: t('Claude 설정 열기') })}</div></td></tr>
         </tbody></table></div>
@@ -700,13 +762,15 @@
     else if (!tg.skills.length) body = `<div class="note">${t('스킬이 없어요. 라이브러리에서 설치해 보세요.')}</div>`;
     else body = `<table class="tbl"><colgroup><col/><col class="c-status"/><col class="c-act"/></colgroup><tbody>
       ${tg.skills.map(k => {
+        const open = btn('open', t('열기'), { cls: 'sm ghost', arg: k.dir });
+        const lead = `<td class="nm"><span class="mono">${esc(k.dir)}</span>${k.symlink ? ` <span class="tag">${t('링크')}</span>` : ''}<small>${esc(k.description || '')}</small></td>`;
+        const tags = k.errors ? ` <span class="tag crit">${t('오류')}</span>` : '';
+        if (k.inLibrary && isAttn(k.status)) return attnRow({ slug: k.dir, tid: tg.id, lead, cols: 1, tags, more: open });
         const acts = !k.inLibrary
           ? btn('importTarget', t('라이브러리로 가져오기'), { cls: 'sm', arg: tg.id, arg2: k.dir })
-          : (k.status === 'libraryNewer' ? btn('install', t('업데이트'), { cls: 'sm primary', arg: k.dir, arg2: tg.id })
-            : isAttn(k.status) ? attnActions(k.dir, tg.id) : '')
-            + btn('open', t('열기'), { cls: 'sm ghost', arg: k.dir });
-        return `<tr><td class="nm"><span class="mono">${esc(k.dir)}</span>${k.symlink ? ` <span class="tag">${t('링크')}</span>` : ''}<small>${esc(k.description || '')}</small></td>
-          <td>${k.inLibrary ? stTag(k.status) : `<span class="tag">${t('라이브러리에 없음')}</span>`}${k.errors ? ` <span class="tag crit">${t('오류')}</span>` : ''}</td>
+          : (k.status === 'libraryNewer' ? btn('install', t('업데이트'), { cls: 'sm primary', arg: k.dir, arg2: tg.id }) : '') + open;
+        return `<tr>${lead}
+          <td>${k.inLibrary ? stTag(k.status) : `<span class="tag">${t('라이브러리에 없음')}</span>`}${tags}</td>
           <td><div class="acts">${acts}</div></td></tr>`;
       }).join('')}</tbody></table>`;
     return `<div class="card">${head}<div class="spacer"></div>${bulkBar(tg)}${body}</div>`;
@@ -1182,7 +1246,7 @@
     await loadPlan();
   }
 
-  // ───────────────────────── 차이 비교 (덮어쓰기·가져오기 전에) ─────────────────────────
+  // ───────────────────────── 차이 비교 (어느 쪽으로 맞출지 고르기 전에) ─────────────────────────
   const CHANGE = () => ({
     modified: { label: t('바뀜'), cls: 'warn' },
     added: { label: t('설치본에만'), cls: 'attn' },
@@ -1228,11 +1292,12 @@
     }
     const canAct = v.data && st && isAttn(st);
     return `<div class="modal-back" data-act="diffBack"><div class="modal wide" role="dialog" aria-modal="true" aria-label="${t('차이 비교')}">
-      <div class="d-top"><h3>${t('차이 비교')} <span class="mono">${esc(v.slug)}</span></h3>${st ? stTag(st) : ''}<span class="gap"></span>${btn('diffClose', '', { cls: 'sm icon ghost', icon: 'close', title: t('닫기') })}</div>
+      <div class="d-top"><h3>${t('차이 비교')} <span class="mono">${esc(v.slug)}</span></h3>${st ? syncTag(v.slug, v.target) : ''}<span class="gap"></span>${btn('diffClose', '', { cls: 'sm icon ghost', icon: 'close', title: t('닫기') })}</div>
       ${content}
       <div class="btns">${canAct ? `<span class="note">${t('어느 쪽을 골라도 밀려나는 내용은 휴지통에 백업해요.')}</span>` : ''}<span class="gap"></span>
         ${btn('diffClose', t('닫기'), { cls: 'ghost' })}
-        ${canAct ? btn('diffPull', t('설치본 → 라이브러리로 가져오기'), { icon: 'pull' }) + btn('diffOverwrite', t('라이브러리 → 설치본 덮어쓰기'), { cls: 'primary', icon: 'download', id: 'diff-ok' }) : ''}</div>
+        ${canAct ? btn('diffPull', PULL().label, { cls: newerCls(v.slug, v.target, 'installed'), icon: 'pull', title: PULL().title })
+          + btn('diffOverwrite', REVERT().label, { cls: newerCls(v.slug, v.target, 'library'), icon: 'download', id: 'diff-ok', title: REVERT().title }) : ''}</div>
     </div></div>`;
   }
 
@@ -1293,6 +1358,7 @@
     if (!m) return '';
     return `<div class="modal-back" data-act="modalBack"><div class="modal${m.releaseBody ? ' releases' : ''}" role="dialog" aria-modal="true">
       <h3>${esc(m.title)}</h3>${m.releaseBody ? `<div class="release-body">${m.releaseBody}</div>` : ''}${m.msg ? `<p>${m.msg}</p>` : ''}
+      ${m.warn ? `<div class="warn">${I.alert}<span>${m.warn}</span></div>` : ''}
       ${m.input ? `<input class="inp wide mono" id="modal-input" data-model="modal.input.value" value="${esc(m.input.value)}" placeholder="${esc(m.input.placeholder || '')}" autocomplete="off" spellcheck="false"/>` : ''}
       ${m.examples ? `<div class="chips ex">${m.examples.map(x => `<button class="chip" data-act="modalExample" data-arg="${esc(x)}">${esc(x.replace('https://github.com/', ''))}</button>`).join('')}</div>` : ''}
       ${m.seg ? seg('modalSeg', m.seg.options, m.seg.value) : ''}
@@ -1311,7 +1377,7 @@
       S.lastChips = opts.chips ? opts.chips.value.slice() : [];
       renderModal();
       setTimeout(() => {
-        const el = opts.trashConfirm || opts.updatePrompt ? $modal.querySelector('[data-act="modalCancel"]')
+        const el = opts.trashConfirm || opts.updatePrompt || opts.focusCancel ? $modal.querySelector('[data-act="modalCancel"]')
           : document.getElementById(opts.input ? 'modal-input' : 'modal-ok');
         if (el) el.focus();
       }, 0);
@@ -1492,10 +1558,71 @@
     }
   }
 
+  /** 덮어쓰기 전에 방향을 보여주고 물어봐요. 더 최신이거나 더 긴 쪽이 밀려나면(롤백) 경고하고, 기본 선택은 취소예요.
+      `pull`이면 설치본 → 라이브러리, 아니면 라이브러리 → 설치본이에요. 비교 화면(`fromDiff`)에서는 롤백일 때만 물어요. */
+  async function confirmSync(slug, target, { pull = false, fromDiff = false } = {}) {
+    const d = driftOf(slug, target);
+    const risky = !!d && (pull ? d.pullRollback : d.rollback);
+    if (fromDiff && !risky) return true;
+    const tg = targetBy(target);
+    const place = key => {
+      const f = d && sideFacts(d, key);
+      const name = key === 'library' ? t('라이브러리') : `<span class="mono">${esc(tg.path)}/${esc(slug)}</span>`;
+      return `<span class="place">${name}${f ? `(${[f.time, ...f.size].join(', ')})` : ''}</span>`;
+    };
+    const dir = pull ? `${place('installed')} → ${place('library')}` : `${place('library')} → ${place('installed')}`;
+    const note = pull
+      ? t('라이브러리의 지금 내용은 휴지통에 백업해 둬요.') + (S.settings.autoSync ? ' ' + t('다른 설치 위치에도 퍼져요.') : '')
+      : t('설치 위치에서 바뀐 내용은 휴지통에 백업해 둬요.');
+    const msg = `${dir}<small>${note}</small>`;
+    const opts = {
+      title: pull ? t('설치본 내용으로 라이브러리를 갱신할까요?') : t('라이브러리 내용으로 설치본을 되돌릴까요?'), msg,
+      ok: pull ? PULL().label : REVERT().label, danger: !pull,
+    };
+    if (!risky) Object.assign(opts, { alt: t('차이 보기'), altIcon: 'diff' });
+    else if (d.newer === (pull ? 'library' : 'installed')) {
+      Object.assign(opts, {
+        title: t('이전 내용으로 되돌릴까요?'), ok: t('이전 내용으로 되돌리기'), focusCancel: true, danger: true,
+        warn: pull ? t('더 최신 라이브러리가 이전 내용으로 덮어써집니다.') : t('더 최신 설치본이 이전 내용으로 덮어써집니다.'),
+      });
+    } else Object.assign(opts, { focusCancel: true, danger: true, warn: t('줄이나 파일이 더 적은 내용으로 덮어써집니다.') });
+    const ok = await ask(opts);
+    if (ok === 'alt') openDiff(slug, target);
+    return ok === 'ok';
+  }
+
   async function doPull(slug, target) {
     const r = await run(() => call('pull', { slug, target }));
-    if (r) { take(r); toast(t('가져왔어요')); render(); reloadDetail(); }
+    if (!r) return r;
+    take(r);
+    toast(t('라이브러리를 설치본 내용으로 갱신했어요') + (r.synced.length ? ' · ' + t('{names}에도 반영했어요', { names: syncedNames(r.synced) }) : ''));
+    render(); reloadDetail();
+    await offerRest(slug, target);
     return r;
+  }
+  /** 갱신한 뒤 같은 스킬이 아직 다른 곳에 남아 있으면 마저 적용할지 물어봐요. 더 최신일 수 있는 곳은 빼고 알려만 줘요. */
+  async function offerRest(slug, target) {
+    const { differ } = otherCopies(slug, target);
+    const safe = differ.filter(x => { const d = driftOf(slug, x.id); return d ? d.newer === 'library' && !d.rollback : skillBy(slug).installs[x.id] === 'libraryNewer'; });
+    if (!safe.length) return;
+    const kept = differ.filter(x => !safe.includes(x));
+    const list = xs => xs.map(x => `<span class="place">${esc(tName(x))} · <span class="mono">${esc(x.path)}</span></span>`).join('<br/>');
+    const ok = await ask({
+      title: t('다른 설치 위치 {n}곳에도 적용할까요?', { n: safe.length }),
+      msg: list(safe) + (kept.length ? `<small>${t('{names} — 더 최신이거나 내용이 더 많을 수 있어 그대로 둬요.', { names: esc(kept.map(tName).join(', ')) })}</small>` : ''),
+      ok: t('나머지에도 적용'), cancel: t('나중에'),
+    });
+    if (ok !== 'ok') return;
+    const g = await installGate(slug, t('이 스킬을 설치할게요'), t('그래도 설치'));
+    if (!g) return;
+    let done = 0;
+    for (const x of safe) {
+      const snap = await run(() => call('install', { slug, target: x.id, force: g.force }));
+      if (!snap) break;
+      S.snap = snap; done++;
+    }
+    render();
+    if (done === safe.length) toast(t('{n}곳을 업데이트했어요', { n: done }));
   }
   async function doInstall(slug, target, msg) {
     const g = await installGate(slug, t('이 스킬을 설치할게요'), t('그래도 설치'));
@@ -1949,7 +2076,7 @@
     const wrap = inner => `<div class="modal-back" data-act="bulkBack"><div class="modal" role="dialog" aria-modal="true" aria-label="${esc(t('라이브러리 전체 설치'))}">${inner}</div></div>`;
     if (r) {
       const skipped = r.skipped.length
-        ? `<div class="warn">${I.info}<span>${t('{names} — 설치 위치에서 따로 바뀐 스킬이라 그대로 뒀어요. 개요의 할 일에서 가져오기나 덮어쓰기를 고르세요.', { names: r.skipped.map(x => `<span class="mono">${esc(x)}</span>`).join(', ') })}</span></div>`
+        ? `<div class="warn">${I.info}<span>${t('{names} — 설치 위치에서 따로 바뀐 스킬이라 그대로 뒀어요. 개요의 할 일에서 어느 쪽으로 맞출지 고르세요.', { names: r.skipped.map(x => `<span class="mono">${esc(x)}</span>`).join(', ') })}</span></div>`
         : '';
       const errors = r.errors.map(e => `<div class="err">${I.alert}<span>${esc(e)}</span></div>`).join('');
       const blocked = r.blocked && r.blocked.length
@@ -2106,9 +2233,7 @@
     },
     overwrite: async el => {
       const slug = el.dataset.arg, target = el.dataset.arg2;
-      const ok = await ask({ title: t('라이브러리 내용으로 덮어쓸까요?'), msg: t('설치 위치에서 바뀐 내용은 휴지통에 백업해 둬요.'), ok: t('덮어쓰기'), alt: t('차이 보기'), altIcon: 'diff', danger: true });
-      if (ok === 'ok') doInstall(slug, target, t('덮어썼어요'));
-      else if (ok === 'alt') openDiff(slug, target);
+      if (await confirmSync(slug, target)) await doInstall(slug, target, t('설치본을 라이브러리 내용으로 되돌렸어요'));
     },
     uninstall: async el => {
       const r = await run(() => call('uninstall', { slug: el.dataset.arg, target: el.dataset.arg2 }));
@@ -2116,15 +2241,14 @@
     },
     pull: async el => {
       const slug = el.dataset.arg, target = el.dataset.arg2;
-      const ok = await ask({ title: t('설치본을 라이브러리로 가져올까요?'), msg: t('라이브러리의 지금 내용은 휴지통에 백업해 둬요.') + (S.settings.autoSync ? ' ' + t('다른 설치 위치에도 퍼져요.') : ''), ok: t('가져오기'), alt: t('차이 보기'), altIcon: 'diff' });
-      if (ok === 'ok') doPull(slug, target);
-      else if (ok === 'alt') openDiff(slug, target);
+      if (await confirmSync(slug, target, { pull: true })) await doPull(slug, target);
     },
     diffOpen: el => openDiff(el.dataset.arg, el.dataset.arg2),
     diffClose: () => closeDiff(),
     diffBack: (el, e) => { if (e.target === el) closeDiff(); },
-    diffPull: async () => { const v = S.diff; closeDiff(); await doPull(v.slug, v.target); },
-    diffOverwrite: async () => { const v = S.diff; closeDiff(); await doInstall(v.slug, v.target, t('덮어썼어요')); },
+    // 취소하면 비교 화면으로 돌아가요.
+    diffPull: async () => { const v = S.diff; if (await confirmSync(v.slug, v.target, { pull: true, fromDiff: true })) { closeDiff(); await doPull(v.slug, v.target); } },
+    diffOverwrite: async () => { const v = S.diff; if (await confirmSync(v.slug, v.target, { fromDiff: true })) { closeDiff(); await doInstall(v.slug, v.target, t('설치본을 라이브러리 내용으로 되돌렸어요')); } },
     importTarget: async el => {
       const r = await run(() => call('import_target', { target: el.dataset.arg, dir: el.dataset.arg2 }));
       if (r) { take(r); render(); toast(t('{name}을(를) 라이브러리로 가져왔어요', { name: r.slug })); }
@@ -2518,7 +2642,7 @@
     const inField = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '');
     if (S.modal) {
       if (e.key === 'Escape') { e.preventDefault(); closeModal('cancel'); }
-      if (S.modal?.trashConfirm || S.modal?.updatePrompt || S.modal?.history) return;
+      if (S.modal?.trashConfirm || S.modal?.updatePrompt || S.modal?.focusCancel || S.modal?.history) return;
       if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); A.modalOk(); }
       return;
     }

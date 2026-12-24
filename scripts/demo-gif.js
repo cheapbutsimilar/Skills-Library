@@ -232,6 +232,8 @@ function findGifsicle() {
     await camTo({ x: 530, y: 400, z: 1.12 }, 0.3);
     await hold(0.4);
     await press('#diff-ok', 0.3);
+    // 설치본 쪽 내용이 더 많아서 롤백 확인 창이 떠요.
+    await press('#modal-ok', 0.3);
     await camTo({ x: 650, y: 360, z: 1.3 }, 0.25);
     await hold(0.3);
 

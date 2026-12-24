@@ -2,7 +2,7 @@
 
 use crate::cleanup::{LEGACY_FROM, LEGACY_TO};
 use crate::library::{LibSkill, Library};
-use crate::sync::{export_status, status, Manifest, Status};
+use crate::sync::{self, export_status, status, Drift, Manifest, Side, Status};
 use crate::targets::{self, Agent, Env, Found, Target, CLAUDE_APP};
 use crate::{fsutil, validate};
 use serde::Serialize;
@@ -29,6 +29,8 @@ pub struct SkillView {
     pub skill: LibSkill,
     /// 대상 id → 상태 (켜진 대상 + claude-app)
     pub installs: BTreeMap<String, Status>,
+    /// 확인이 필요한 대상 id → 어느 쪽이 더 최신인지와 양쪽 요약
+    pub drift: BTreeMap<String, Drift>,
     /// 마지막 보안 검사 요약. 아직 검사하지 않았거나 내용이 바뀌었으면 없어요.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub security: Option<crate::security::store::Brief>,
@@ -104,10 +106,11 @@ pub fn build(lib: &Library, resolved: &[Resolved], man: &mut Manifest, env: &Env
             counts.with_errors += 1;
         }
         let mut installs = BTreeMap::new();
-        let mut any_attention = false;
+        let mut drift = BTreeMap::new();
         for r in resolved.iter().filter(|r| r.target.enabled) {
             let id = &r.target.id;
-            let t_hash = found[id].iter().find(|f| f.dir == s.slug).map(|f| f.hash.as_str());
+            let copy = found[id].iter().find(|f| f.dir == s.slug);
+            let t_hash = copy.map(|f| f.hash.as_str());
             let rec = man.get(id, &s.slug).map(|r| r.hash.clone());
             let st = status(&s.hash, t_hash, rec.as_deref());
             match st {
@@ -123,16 +126,18 @@ pub fn build(lib: &Library, resolved: &[Resolved], man: &mut Manifest, env: &Env
             }
             if st.needs_attention() {
                 counts.attention += 1;
-                any_attention = true;
+                if let Some(f) = copy {
+                    drift.insert(id.clone(), sync::drift(st, Side::read(&lib.path(&s.slug)), Side::read(&f.path)));
+                }
             }
             installs.insert(id.clone(), st);
         }
-        if any_attention {
+        if !drift.is_empty() {
             counts.divergent += 1;
         }
         let rec = man.get(CLAUDE_APP, &s.slug).map(|r| r.hash.clone());
         installs.insert(CLAUDE_APP.into(), export_status(&s.hash, rec.as_deref()));
-        views.push(SkillView { skill: s, installs, security: None });
+        views.push(SkillView { skill: s, installs, drift, security: None });
     }
     // 라이브러리에서 사라진 스킬의 내보내기 기록은 정리해요.
     if let Some(m) = man.installs.get_mut(CLAUDE_APP) {
