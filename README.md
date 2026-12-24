@@ -171,7 +171,7 @@ When a new version is available, the app shows its release notes before anything
 - **Import from GitHub** — paste a repository or folder URL (`https://github.com/owner/repo` or `…/tree/branch/path`).
   Every folder with a `SKILL.md` is downloaded, validated and added to the library. Folders, ZIP and `.skill` files work too, and so does a single `.md` file (missing frontmatter is filled in from the file name and first paragraph) —
   even by drag and drop. On first launch, skills that are already installed are copied into the library (originals untouched).
-  The library header groups the import buttons under **Import**: **Folder**, **Markdown** (ZIP, `.skill` or `.md`) and **Link / Code** (GitHub URL, share code or link).
+  The library header groups the import buttons under **Import**: **Folder**, **Markdown** (ZIP, `.skill` or `.md`), **JSON** (backup) and **Link / Code** (GitHub URL, share code or link).
 - **Security Gatekeeper before import and install** — every skill is statically scanned by a **built-in Rust port of [mcp-firewall](https://github.com/cheapbutsimilar/mcp-firewall)**
   (6 engines · 65 rules, zero-execution, offline, no Node.js needed) and rated **SAFE / CAUTION / BLOCK** with a 0–100 risk score. If NVIDIA's `skillspector` CLI is installed, **Deep Scan (SkillSpector)** runs a second, AI-assisted scan on request and shows its report separately. See [Security Gatekeeper](#security-gatekeeper).
 - **Patch notes before updates** — the app checks for updates and shows the release notes with **Update now** / **Later** before installing; earlier releases are under **General › Patch Notes**. See [Patch notes and update prompts](#patch-notes-and-update-prompts).
@@ -180,6 +180,7 @@ When a new version is available, the app shows its release notes before anything
 - **Share with a code** — tick some cards in the library and press **Share**: the skills you picked come preselected and listed first (with nothing picked it starts from the whole library). You get a 7-character code like `AB3K9MZ`
   and a link. On another computer, paste either one into **Import** and the same skills land in that library — validation and
   duplicate handling work exactly like a ZIP import. Bundles hold up to 2 MB and expire after 30 days.
+- **JSON backup** — **Export › JSON** saves the picked skills (or all of them) to one local `.json` file with SHA-256 checksums; known token formats and your home folder path are redacted. **Import › JSON** verifies the file, scans every skill, and previews conflicts (**Skip / Overwrite / Keep both**) before anything changes.
 - **New skill** — press <kbd>Ctrl+N</kbd> (<kbd>⌘N</kbd> on macOS) to start a blank skill; the shortcut hint stays at the bottom of the sidebar.
 - **Edit** — edit with a form (name · description · body) or the raw `SKILL.md`, plus bundled scripts and reference files.
   Rules (64-char lowercase-hyphen names, 1024-char descriptions, no XML tags …) are checked live as you type.

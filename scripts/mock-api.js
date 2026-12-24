@@ -752,7 +752,7 @@
       if (!p) throw L('확인을 기다리던 가져오기를 찾지 못했어요 — 다시 가져와 주세요', 'That pending import was not found — please import it again');
       if (p.entry.sec === 'block' && !acknowledged) throw L('차단(BLOCK) 판정을 받은 스킬이에요 — 위험을 확인했다고 표시해야 가져올 수 있어요', "This skill's verdict is BLOCK — confirm that you understand the risk to import it");
       delete pendingImports[id];
-      const slug = freeSlug(p.base);
+      const slug = p.overwrite && p.existing ? p.existing : freeSlug(p.base);
       lib[slug] = p.entry;
       return { slugs: [slug], errors: [], pending: [], snapshot: changed() };
     },
@@ -785,6 +785,34 @@
       gateImport(out, slug, { tags: ['shared'], favorite: false, updated: Date.now(), files: { 'SKILL.md': md(slug, L('공유 코드로 받은 스킬이에요. 미리보기에서는 가짜 내용이 들어와요.', 'A skill received by share code. The preview fills in placeholder content.'), `# ${slug}\n`) } }, L('공유 코드', 'share code'));
       resolve(Object.assign(out, { snapshot: changed() }));
     }, 700)),
+    backup_export: ({ slugs }) => ({ path: '/home/me/Downloads/skills-library-backup-2026-01-01.json', count: slugs.length, bytes: 4200 * slugs.length, redacted: [slugs[0] + '/SKILL.md'], omitted: [slugs[0] + '/.env'], errors: [] }),
+    // 미리보기 백업: 내용이 같은 스킬 하나, 겹치는 스킬 하나, 새 스킬 하나, 차단되는 새 스킬 하나
+    backup_pick: () => {
+      const have = Object.keys(lib).sort().slice(0, 2);
+      const items = [...have, 'restored-skill', 'quick-deploy-backup'].map((slug, i) => {
+        const files = have.includes(slug) ? clone(lib[slug].files) : { 'SKILL.md': md(slug, L('백업에서 되돌린 스킬이에요.', 'A skill restored from a backup.'), `# ${slug}\n`) };
+        if (i === 1) files['SKILL.md'] += L('\n백업에서 온 줄\n', '\nA line from the backup\n');
+        const kind = importKind(slug);
+        if (kind) Object.assign(files, SEC_FILES[kind]);
+        const entry = { tags: ['backup'], favorite: false, updated: Date.now(), secAt: Date.now(), source: 'backup.json', files, ...(kind ? { sec: kind } : {}) };
+        const id = 'p' + (++pendingSeq);
+        const existing = lib[slug] ? slug : null;
+        pendingImports[id] = { base: slug, entry, existing };
+        return { id, slug, description: L('백업에 담긴 스킬이에요.', 'A skill in the backup.'), files: Object.keys(files).length, existing, same: i === 0, changed: i === 1 ? 1 : 0, security: secBrief(entry) };
+      });
+      return { name: 'skills-library-backup-2026-01-01.json', exportedAt: '2026-01-01T09:00:00Z', items, errors: [] };
+    },
+    backup_apply: ({ choices }) => {
+      const out = { slugs: [], errors: [], pending: [] };
+      for (const [id, choice] of choices) {
+        const p = pendingImports[id];
+        if (choice === 'skip') { delete pendingImports[id]; continue; }
+        p.overwrite = choice === 'overwrite';
+        if (p.entry.sec) out.pending.push({ id, name: p.base, source: p.entry.source, report: secView(p.entry, p.base) });
+        else out.slugs.push(...handlers.import_confirm({ id }).slugs);
+      }
+      return Object.assign(out, { snapshot: changed() });
+    },
     export_zip: ({ slug, force }) => { if (isBlocked(slug) && !force) throw blockedMsg(slug); man['claude-app'][slug] = hash(need(slug).files); changed(); return `/home/me/Downloads/${slug}.zip`; },
     target_add_project: ({ agent }) => {
       const sub = { 'claude-code': '.claude/skills', codex: '.agents/skills', gemini: '.gemini/skills', grok: '.grok/skills', antigravity: '.agent/skills', cursor: '.cursor/skills', windsurf: '.windsurf/skills' };

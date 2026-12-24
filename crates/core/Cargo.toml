@@ -10,6 +10,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_yaml = "0.9"
 sha2 = "0.10"
+# JSON 백업에 바이너리 파일을 담을 때 써요. 이미 다른 크레이트가 쓰는 버전이에요.
+base64 = "0.23"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 # 보안 검사: mcp-firewall의 JS 정규식을 그대로 읽는 ECMAScript 호환 엔진, gzip·zlib 풀기
 regress = "0.12"

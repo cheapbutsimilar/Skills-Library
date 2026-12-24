@@ -6,8 +6,9 @@
 
 use crate::state::AppState;
 use serde::{Deserialize, Serialize};
+use skillslib_core::backup::{self, Backup, Choice};
 use skillslib_core::library::{self, Library};
-use skillslib_core::security::store::{self, Record, Store};
+use skillslib_core::security::store::{self, Brief, Record, Store};
 use skillslib_core::security::{self, l10n, GitHubMeta, ScanReport, Verdict};
 use skillslib_core::snapshot::Snapshot;
 use skillslib_core::{fsutil, tr};
@@ -28,6 +29,24 @@ struct Pending {
     dir: PathBuf,
     source: String,
     record: Record,
+    /// JSON 백업에서 온 스킬이면 되돌릴 자리와 고른 방법
+    restore: Option<Restore>,
+}
+
+struct Restore {
+    entry: backup::Entry,
+    overwrite: bool,
+    trash: PathBuf,
+}
+
+impl Pending {
+    /// 라이브러리에 넣어요.
+    fn place(&self, lib: &Library) -> Result<String, String> {
+        match &self.restore {
+            Some(r) => backup::restore(lib, &self.dir, &r.entry, r.overwrite, &r.trash),
+            None => lib.import_dir(&self.dir, None),
+        }
+    }
 }
 
 pub struct Security {
@@ -81,6 +100,23 @@ pub struct PendingView {
     name: String,
     source: String,
     report: ReportView,
+}
+
+/// 백업 미리보기의 스킬 하나. 검사까지 끝났지만 아직 라이브러리에 넣지 않았어요.
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupItem {
+    id: String,
+    slug: String,
+    description: String,
+    files: usize,
+    /// 겹치는 라이브러리 스킬
+    existing: Option<String>,
+    /// 겹치는 스킬과 내용이 같아요
+    same: bool,
+    /// 내보낼 때 값을 가렸거나 뺀 파일 수
+    changed: usize,
+    security: Brief,
 }
 
 #[derive(Default)]
@@ -270,7 +306,7 @@ impl Security {
                 source: label.to_string(),
                 report: ReportView::new(&record, &shown, None),
             });
-            self.pending().insert(id, Pending { holder, dir, source: label.to_string(), record });
+            self.pending().insert(id, Pending { holder, dir, source: label.to_string(), record, restore: None });
         }
         out
     }
@@ -302,13 +338,80 @@ impl Security {
             ));
         }
         let source = p.source.clone();
-        let slug = lib.import_dir(&p.dir, None).map_err(|e| format!("{source}: {e}"))?;
+        let slug = p.place(lib).map_err(|e| format!("{source}: {e}"))?;
         if let Some(done) = pending.remove(id) {
             let _ = std::fs::remove_dir_all(&done.holder);
             drop(pending);
             self.remember(&slug, done.record, lib);
         }
         Ok(slug)
+    }
+
+    /// 백업의 스킬을 임시 폴더에 풀어 검사하고 모두 붙잡아 둬요. 라이브러리는 [`Self::apply_backup`]에서만 바뀌어요.
+    pub fn stage_backup(&self, tmp: &Path, lib: &Library, backup: &Backup, label: &str, trash: &Path) -> (Vec<BackupItem>, Vec<String>) {
+        let (mut items, mut errors) = (Vec::new(), Vec::new());
+        for (s, existing) in backup.skills.iter().zip(backup::conflicts(lib, &backup.skills)) {
+            let id = format!("p{}-{}", fsutil::now_ms(), self.seq.fetch_add(1, Ordering::SeqCst));
+            let holder = tmp.join("pending").join(&id);
+            let dir = holder.join(skillslib_core::skill::slugify(&s.slug));
+            let mut record = match backup::unpack(s, &dir).and_then(|()| store::scan_dir(&dir, None).map_err(scan_error)) {
+                Ok(r) => r,
+                Err(e) => {
+                    let _ = std::fs::remove_dir_all(&holder);
+                    errors.push(e);
+                    continue;
+                }
+            };
+            record.source = Some(label.to_string());
+            let same = existing.as_ref().is_some_and(|e| fsutil::hash_dir(&lib.path(e)).is_ok_and(|h| h == record.hash));
+            items.push(BackupItem {
+                id: id.clone(),
+                slug: s.slug.clone(),
+                description: library::read_skill_dir(&dir).0.description,
+                files: s.files.len() + 1,
+                existing: existing.clone(),
+                same,
+                changed: s.redacted.len() + s.omitted.len(),
+                security: record.brief(),
+            });
+            let entry = backup::Entry { slug: s.slug.clone(), existing, tags: s.tags.clone(), favorite: s.favorite };
+            let restore = Some(Restore { entry, overwrite: false, trash: trash.to_path_buf() });
+            self.pending().insert(id, Pending { holder, dir, source: label.to_string(), record, restore });
+        }
+        (items, errors)
+    }
+
+    /// 미리보기에서 고른 대로 되돌려요. 가져오기 게이트와 같이 SAFE만 바로 넣고, CAUTION · BLOCK은 확인을 기다려요.
+    pub fn apply_backup(&self, lib: &Library, choices: &[(String, Choice)]) -> Gated {
+        let mut out = Gated::default();
+        for (id, choice) in choices {
+            if *choice == Choice::Skip {
+                self.discard(std::slice::from_ref(id));
+                continue;
+            }
+            let held = {
+                let mut pending = self.pending();
+                pending.get_mut(id).and_then(|p| {
+                    let r = p.restore.as_mut()?;
+                    r.overwrite = *choice == Choice::Overwrite;
+                    let name = r.entry.slug.clone();
+                    (p.record.report.verdict != Verdict::Safe).then(|| PendingView {
+                        id: id.clone(),
+                        source: p.source.clone(),
+                        report: ReportView::new(&p.record, &name, None),
+                        name,
+                    })
+                })
+            };
+            match held {
+                Some(view) => out.pending.push(view),
+                None => match self.confirm(lib, id, false) {
+                    Ok(slug) => out.slugs.push(slug),
+                    Err(e) => out.errors.push(e),
+                },
+            }
+        }
+        out
     }
 
     /// 보류 건을 가져오지 않고 버려요.
@@ -509,6 +612,88 @@ mod tests {
         let g = w.import(&[dir]);
         assert!(g.slugs.is_empty() && g.pending.is_empty());
         assert_eq!(g.errors.len(), 1);
+    }
+
+    /// 다른 라이브러리에서 만든 백업을 미리보기까지 진행해요.
+    fn staged(w: &World, skills: &[(&str, &str)]) -> Vec<BackupItem> {
+        for (name, body) in skills {
+            w.skill(name, body, &[]);
+        }
+        let from = Library::new(w.root.join("src"));
+        let scrub = backup::Scrubber::new(&w.root.join("home"), &from.dir);
+        let (made, errors) = backup::export(&from, &from.slugs(), &scrub, 0).unwrap();
+        assert!(errors.is_empty());
+        let file = w.root.join("backup.json");
+        backup::write(&made, &file).unwrap();
+        let read = backup::read(&file).unwrap();
+        let (items, errors) = w.sec.stage_backup(&w.tmp(), &w.lib, &read, "backup.json", &w.root.join("trash"));
+        assert!(errors.is_empty(), "{errors:?}");
+        items
+    }
+
+    fn pick(items: &[BackupItem], choice: Choice) -> Vec<(String, Choice)> {
+        items.iter().map(|i| (i.id.clone(), choice)).collect()
+    }
+
+    #[test]
+    fn backups_are_scanned_before_anything_is_stored() {
+        let w = World::new("backup-gate");
+        let items = staged(&w, &[("bad", BLOCK), ("clean", CLEAN), ("risky", CAUTION)]);
+        let verdicts: Vec<_> = items.iter().map(|i| (i.slug.as_str(), i.security.verdict)).collect();
+        assert_eq!(verdicts, [("bad", Verdict::Block), ("clean", Verdict::Safe), ("risky", Verdict::Caution)]);
+        assert!(w.lib.slugs().is_empty(), "미리보기만으로는 라이브러리가 바뀌지 않아요");
+
+        let g = w.sec.apply_backup(&w.lib, &pick(&items, Choice::Copy));
+        assert_eq!(g.slugs, ["clean"]);
+        assert!(g.errors.is_empty());
+        assert_eq!(g.pending.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["bad", "risky"]);
+        assert_eq!(w.lib.slugs(), ["clean"]);
+
+        assert!(w.sec.confirm(&w.lib, &g.pending[0].id, false).is_err(), "BLOCK은 체크가 있어야 해요");
+        assert_eq!(w.sec.confirm(&w.lib, &g.pending[0].id, true).unwrap(), "bad");
+        w.sec.discard(&[g.pending[1].id.clone()]);
+        assert_eq!(w.lib.slugs(), ["bad", "clean"]);
+        assert!(w.sec.guard_install(&w.lib, "bad", false).is_err(), "설치 게이트도 그대로예요");
+        assert_eq!(w.pending_dirs(), 0);
+    }
+
+    #[test]
+    fn backup_conflicts_skip_overwrite_or_keep_both() {
+        for (choice, slugs, body) in [
+            (Choice::Skip, &["clean"][..], "mine"),
+            (Choice::Overwrite, &["clean"][..], CLEAN),
+            (Choice::Copy, &["clean", "clean-2"][..], "mine"),
+        ] {
+            let w = World::new("backup-choice");
+            let old = w.skill("clean", "mine", &[]);
+            w.lib.import_dir(&old, None).unwrap();
+            let items = staged(&w, &[("clean", CLEAN)]);
+            assert_eq!((items[0].existing.as_deref(), items[0].same), (Some("clean"), false));
+            let g = w.sec.apply_backup(&w.lib, &pick(&items, choice));
+            assert!(g.errors.is_empty() && g.pending.is_empty(), "{:?}", g.errors);
+            assert_eq!(g.slugs.len(), usize::from(choice != Choice::Skip));
+            assert_eq!(w.lib.slugs(), slugs, "{choice:?}");
+            assert!(w.lib.detail("clean").unwrap().body.contains(body), "{choice:?}");
+            assert_eq!(w.pending_dirs(), 0);
+            for s in &g.slugs {
+                let hash = fsutil::hash_dir(&w.lib.path(s)).unwrap();
+                assert!(w.sec.store().fresh(s, &hash).is_some(), "{choice:?}: 저장한 내용의 검사 결과를 기억해요");
+            }
+        }
+    }
+
+    #[test]
+    fn a_risky_overwrite_keeps_the_original_until_confirmed() {
+        let w = World::new("backup-risky");
+        let old = w.skill("tool", "mine", &[]);
+        w.lib.import_dir(&old, None).unwrap();
+        let items = staged(&w, &[("tool", BLOCK)]);
+        let g = w.sec.apply_backup(&w.lib, &pick(&items, Choice::Overwrite));
+        assert!(g.slugs.is_empty());
+        assert!(w.lib.detail("tool").unwrap().body.contains("mine"));
+        assert_eq!(w.sec.confirm(&w.lib, &g.pending[0].id, true).unwrap(), "tool");
+        assert!(w.lib.detail("tool").unwrap().body.contains(BLOCK));
+        assert_eq!(w.lib.slugs(), ["tool"]);
     }
 
     #[test]

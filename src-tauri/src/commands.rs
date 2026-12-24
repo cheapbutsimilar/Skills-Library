@@ -6,7 +6,7 @@
 use skillslib_core::tr;
 use crate::state::AppState;
 use crate::updater::{self, UpdateInfo};
-use crate::security::{self, PendingView, ReportView};
+use crate::security::{self, BackupItem, PendingView, ReportView};
 use crate::{apply, github, hotkeys, menu, windows};
 use serde::Serialize;
 use serde_json::Value;
@@ -20,7 +20,7 @@ use skillslib_core::skill;
 use skillslib_core::snapshot::{Resolved, Snapshot};
 use skillslib_core::targets::{Agent, CLAUDE_APP};
 use skillslib_core::validate::{self, Issue};
-use skillslib_core::{diff, fsutil, i18n, zipio};
+use skillslib_core::{backup, diff, fsutil, i18n, zipio};
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
@@ -758,6 +758,8 @@ pub fn import_paths_inner(app: &AppHandle, paths: &[PathBuf]) -> ImportResult {
             } else {
                 Ok((r, None))
             }
+        } else if p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("json")) {
+            Err(tr!("JSON 백업은 라이브러리의 가져오기 › JSON으로 열어 주세요", "Open JSON backups with Import › JSON in the library"))
         } else {
             Err(tr!("폴더, ZIP, .skill, .md 파일만 가져올 수 있어요", "Only folders, ZIP, .skill and .md files can be imported"))
         };
@@ -801,6 +803,88 @@ pub async fn import_pick(app: AppHandle, kind: String) -> Res<Option<ImportResul
 pub async fn import_paths(app: AppHandle, paths: Vec<String>) -> Res<ImportResult> {
     let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
     Ok(import_paths_inner(&app, &paths))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupExport {
+    path: String,
+    count: usize,
+    bytes: u64,
+    /// 비밀값·경로를 가린 파일 (`스킬/파일`)
+    redacted: Vec<String>,
+    /// 담지 않은 파일
+    omitted: Vec<String>,
+    errors: Vec<String>,
+}
+
+/// 고른 스킬을 JSON 백업 파일 하나로 저장해요. 저장 위치를 물어보고, 취소하면 `None`이에요.
+#[tauri::command]
+pub async fn backup_export(app: AppHandle, st: State<'_, AppState>, slugs: Vec<String>) -> Res<Option<BackupExport>> {
+    let lib = st.library();
+    let scrub = backup::Scrubber::new(&st.env.home, &lib.dir);
+    let (made, errors) = backup::export(&lib, &slugs, &scrub, fsutil::now_ms())?;
+    let day = &made.exported_at[..10];
+    let mut d = app
+        .dialog()
+        .file()
+        .set_title(tr!("JSON 백업 저장", "Save JSON backup"))
+        .set_file_name(format!("skills-library-backup-{day}.json"))
+        .add_filter("JSON", &["json"]);
+    if let Ok(dl) = app.path().download_dir() {
+        d = d.set_directory(dl);
+    }
+    let Some(out) = d.blocking_save_file().and_then(|f| f.into_path().ok()) else {
+        return Ok(None);
+    };
+    let out = if out.extension().is_none() { out.with_extension("json") } else { out };
+    let bytes = backup::write(&made, &out)?;
+    let list = |pick: fn(&backup::BackupSkill) -> &Vec<String>| {
+        made.skills.iter().flat_map(|s| pick(s).iter().map(move |f| format!("{}/{f}", s.slug))).collect()
+    };
+    Ok(Some(BackupExport {
+        path: out.to_string_lossy().into(),
+        count: made.skills.len(),
+        bytes,
+        redacted: list(|s| &s.redacted),
+        omitted: list(|s| &s.omitted),
+        errors,
+    }))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupPlan {
+    name: String,
+    exported_at: String,
+    items: Vec<BackupItem>,
+    errors: Vec<String>,
+}
+
+/// JSON 백업을 골라 검증하고 스킬마다 보안 검사한 미리보기를 돌려줘요. 아직 라이브러리에는 아무것도 넣지 않아요.
+#[tauri::command]
+pub async fn backup_pick(app: AppHandle, st: State<'_, AppState>) -> Res<Option<BackupPlan>> {
+    let picked = app
+        .dialog()
+        .file()
+        .set_title(tr!("JSON 백업 가져오기", "Import JSON backup"))
+        .add_filter("JSON", &["json"])
+        .blocking_pick_file()
+        .and_then(|f| f.into_path().ok());
+    let Some(path) = picked else {
+        return Ok(None);
+    };
+    let read = backup::read(&path)?;
+    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let (items, errors) = st.security.stage_backup(&st.paths.tmp, &st.library(), &read, &name, &st.paths.trash);
+    Ok(Some(BackupPlan { name, exported_at: read.exported_at, items, errors }))
+}
+
+/// 미리보기에서 고른 대로 백업을 되돌려요. CAUTION · BLOCK은 다른 가져오기처럼 `pending`으로 확인을 기다려요.
+#[tauri::command]
+pub async fn backup_apply(app: AppHandle, st: State<'_, AppState>, choices: Vec<(String, backup::Choice)>) -> Res<ImportResult> {
+    let g = st.security.apply_backup(&st.library(), &choices);
+    Ok(ImportResult { slugs: g.slugs, errors: g.errors, pending: g.pending, snapshot: emit_snapshot(&app) })
 }
 
 /// Claude 앱에 올릴 ZIP을 만들어요. 저장 위치를 물어보고, 내보낸 내용을 기록해요.

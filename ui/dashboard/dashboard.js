@@ -25,7 +25,7 @@
     draft: null, issues: null, file: null,
     q: '', tag: null, filter: 'all', trash: [],
     creating: null, rec: false, modal: null, tagInput: '',
-    diff: null, share: null, bulk: null, sec: null, lastKey: '', lang: 'ko',
+    diff: null, share: null, bulk: null, backup: null, sec: null, lastKey: '', lang: 'ko',
     health: null, healthBusy: false, healthAgain: false, hSort: 'cost', hDir: -1,
   };
 
@@ -317,7 +317,11 @@
   /** '가져오기' 라벨을 위에 얹은 버튼 묶음. 라벨은 화면 낭독기에 묶음 이름으로만 한 번 읽혀요. */
   const importGroup = () => `<div class="import-group" role="group" aria-label="${t('가져오기')}">
       <span class="lbl" aria-hidden="true">${t('가져오기')}</span>
-      ${btn('importFolder', t('폴더'), { icon: 'folder' })}${btn('importFile', t('Markdown'), { icon: 'file', title: t('ZIP · .skill · .md 파일 — .md 하나만 있어도 스킬이 돼요') })}${btn('importLink', t('링크·코드'), { cls: 'primary', icon: 'link' })}</div>`;
+      ${btn('importFolder', t('폴더'), { icon: 'folder' })}${btn('importFile', t('Markdown'), { icon: 'file', title: t('ZIP · .skill · .md 파일 — .md 하나만 있어도 스킬이 돼요') })}${btn('importJson', 'JSON', { icon: 'archive', title: t('JSON 백업에서 되돌리기') })}${btn('importLink', t('링크·코드'), { cls: 'primary', icon: 'link' })}</div>`;
+
+  const exportGroup = () => `<div class="import-group" role="group" aria-label="${t('내보내기')}">
+      <span class="lbl" aria-hidden="true">${t('내보내기')}</span>
+      ${btn('shareOpen', t('공유'), { icon: 'share' })}${btn('exportOpen', 'JSON', { icon: 'upload', title: t('JSON 내보내기') })}</div>`;
 
   /** 라이브러리 전체를 에이전트(설치 위치) 하나에 한 번에 설치하는 버튼. */
   const bulkBtn = () => (S.snap.skills.length && enabledTargets().length)
@@ -545,7 +549,7 @@
         : `<div class="card"><div class="empty"><b>${t('찾는 스킬이 없어요')}</b>${t('검색어나 필터를 바꿔 보세요.')}</div></div>`;
     return `<div class="page">
       <div class="page-head"><div class="t"><h1>${t('라이브러리')}</h1><p>${t('스킬 원본을 모아 두는 곳이에요. 여기서 고치고, 필요한 곳에 설치해요.')}</p></div>
-        <div class="actions lib-actions">${total ? btn('shareOpen', t('공유'), { icon: 'share' }) + '<span class="vsep" aria-hidden="true"></span>' : ''}${importGroup()}</div></div>
+        <div class="actions lib-actions">${total ? exportGroup() + '<span class="vsep" aria-hidden="true"></span>' : ''}${importGroup()}</div></div>
       ${S.creating ? createCard() : ''}
       <div class="toolbar">
         ${inTrash() ? '' : `<div class="search">${I.search}<input class="inp" id="q" data-model="q" value="${esc(S.q)}" placeholder="${t('이름·설명·태그 검색')}" autocomplete="off" spellcheck="false"/></div>`}
@@ -1321,7 +1325,7 @@
     m.resolve(result);
   }
   function renderModal() {
-    $modal.innerHTML = S.modal ? modalHtml() : S.sec ? secHtml() : S.diff ? diffHtml() : S.share ? shareHtml() : S.bulk ? bulkHtml() : '';
+    $modal.innerHTML = S.modal ? modalHtml() : S.sec ? secHtml() : S.diff ? diffHtml() : S.share ? shareHtml() : S.bulk ? bulkHtml() : S.backup ? backupHtml() : '';
     // 기존 확인 창을 덮어쓰지 않고 닫힌 뒤에 새 버전을 알려요.
     if (!$modal.firstChild && S.update && S.update.version !== notifiedVersion) setTimeout(() => showUpdate(), 0);
   }
@@ -1778,14 +1782,15 @@
   /** 붙여 넣은 글자가 공유 코드(7자리)나 공유 링크인지 — 아니면 GitHub 주소로 봐요. */
   const isShareRef = v => SHARE_CODE_RE.test(v.trim()) || /skills-library-share/i.test(v);
 
-  function openShare(slugs) {
+  /** 스킬을 골라 공유 코드(기본)나 JSON 백업 파일(`json`)로 만드는 창. */
+  function openShare(slugs, json = false) {
     const all = S.snap.skills.map(s => s.slug);
     if (!all.length) { toast(t('공유할 스킬이 없어요 — 먼저 라이브러리에 스킬을 넣어 주세요'), true); return; }
     const wanted = new Set(slugs || []);
     const some = all.filter(s => wanted.has(s));
     const picked = some.length ? some : all.slice();
     // 고른 채로 연 스킬을 목록 맨 위에 모아요. 창 안에서 체크를 바꿔도 순서는 그대로예요.
-    S.share = { picked, first: new Set(picked), busy: false, result: null };
+    S.share = { json, picked, first: new Set(picked), busy: false, result: null };
     renderModal();
   }
 
@@ -1798,10 +1803,10 @@
   async function shareNow() {
     const v = S.share;
     if (!v || v.busy) return;
-    if (!v.picked.length) { toast(t('공유할 스킬을 골라 주세요'), true); return; }
+    if (!v.picked.length) { toast(v.json ? t('내보낼 스킬을 골라 주세요') : t('공유할 스킬을 골라 주세요'), true); return; }
     v.busy = true;
     renderModal();
-    const r = await run(() => call('share_upload', { slugs: v.picked.slice() }));
+    const r = await run(() => call(v.json ? 'backup_export' : 'share_upload', { slugs: v.picked.slice() }));
     if (!r) { v.busy = false; renderModal(); return; }
     S.share = { ...v, busy: false, result: r };
     renderModal();
@@ -1811,6 +1816,20 @@
     const v = S.share;
     const r = v.result;
     const open = label => `<div class="modal-back" data-act="shareBack"><div class="modal" role="dialog" aria-modal="true" aria-label="${esc(label)}">`;
+    if (r && v.json) {
+      const files = list => list.map(x => `<span class="mono">${esc(x)}</span>`).join(', ');
+      return `${open(t('JSON 내보내기'))}
+        <h3>${t('JSON 백업을 저장했어요')}</h3>
+        <div class="ok-line">${I.check}<span>${t('스킬 {n}개 · {size}', { n: r.count, size: bytes(r.bytes) })}</span></div>
+        <div class="path" title="${esc(r.path)}">${esc(r.path)}</div>
+        <div class="issues export-notes">
+          ${r.redacted.length ? `<div class="warn">${I.info}<span>${t('비밀값이나 이 컴퓨터의 경로를 가렸어요 — 되돌린 뒤 다시 채워 주세요: {files}', { files: files(r.redacted) })}</span></div>` : ''}
+          ${r.omitted.length ? `<div class="warn">${I.info}<span>${t('비밀값이 들었거나 옮길 수 없는 파일이라 뺐어요: {files}', { files: files(r.omitted) })}</span></div>` : ''}
+          ${r.errors.map(e => `<div class="err">${I.alert}<span>${esc(e)}</span></div>`).join('')}
+        </div>
+        <div class="btns">${btn('shareClose', t('닫기'), { cls: 'primary' })}</div>
+      </div></div>`;
+    }
     if (r) {
       return `${open(t('공유 코드'))}
         <h3>${t('공유 코드를 만들었어요')}</h3>
@@ -1826,13 +1845,14 @@
     }
     const all = S.snap.skills.map(s => s.slug);
     const rows = [...all.filter(s => v.first.has(s)), ...all.filter(s => !v.first.has(s))].map(s => `<label class="chk" data-act="sharePick" data-arg="${esc(s)}"><input type="checkbox"${v.picked.includes(s) ? ' checked' : ''}/><span class="mono">${esc(s)}</span></label>`).join('');
-    return `${open(t('공유'))}
-      <h3>${t('공유 링크 만들기')}</h3>
-      <p>${t('고른 스킬을 ZIP 하나로 묶어 7자리 코드를 만들어요. 코드나 링크를 받은 사람은 가져오기에서 붙여 넣으면 라이브러리에 들어와요.')}</p>
+    const go = v.json ? [t('JSON 내보내기'), 'upload'] : [t('공유 코드 만들기'), 'share'];
+    return `${open(v.json ? t('JSON 내보내기') : t('공유'))}
+      <h3>${v.json ? t('JSON 내보내기') : t('공유 링크 만들기')}</h3>
+      <p>${v.json ? t('고른 스킬을 JSON 백업 파일 하나로 이 컴퓨터에 저장해요. 알려진 모양의 토큰·비밀 키와 홈 폴더 경로는 가리지만, 다른 사람에게 주기 전에는 한 번 확인해 주세요.') : t('고른 스킬을 ZIP 하나로 묶어 7자리 코드를 만들어요. 코드나 링크를 받은 사람은 가져오기에서 붙여 넣으면 라이브러리에 들어와요.')}</p>
       <div class="chips"><button class="chip" data-act="shareAll">${t('전체')}</button><button class="chip" data-act="shareNone">${t('없음')}</button></div>
       <div class="share-list">${rows}</div>
-      ${v.busy ? `<div class="note busy">${t('공유 코드를 만드는 중…')}</div>` : ''}
-      <div class="btns"><span class="note">${t('{n}개 고름', { n: v.picked.length })}</span><span class="gap"></span>${btn('shareClose', t('취소'), { cls: 'ghost' })}${btn('shareNow', t('공유 코드 만들기'), { cls: 'primary', icon: 'share', disabled: v.busy || !v.picked.length })}</div>
+      ${v.busy ? `<div class="note busy">${v.json ? t('백업을 저장하는 중…') : t('공유 코드를 만드는 중…')}</div>` : ''}
+      <div class="btns"><span class="note">${t('{n}개 고름', { n: v.picked.length })}</span><span class="gap"></span>${btn('shareClose', t('취소'), { cls: 'ghost' })}${btn('shareNow', go[0], { cls: 'primary', icon: go[1], disabled: v.busy || !v.picked.length })}</div>
     </div></div>`;
   }
 
@@ -1962,6 +1982,76 @@
       <div class="btns"><span class="gap"></span>${btn('bulkClose', t('취소'), { cls: 'ghost' })}${btn('bulkNow', b.pending ? t('{n}개 설치', { n: b.pending }) : t('모두 최신이에요'), { cls: 'primary', icon: 'download', disabled: v.busy || !b.pending, id: 'bulk-ok' })}</div>`);
   }
 
+  // ───────────────────────── JSON 백업 되돌리기 ─────────────────────────
+  /** 백업을 골라 미리보기를 열어요. 형식·체크섬 검증과 보안 검사는 이미 끝난 상태로 와요. */
+  async function importJson() {
+    const plan = await run(() => call('backup_pick'));
+    if (!plan) return;
+    if (!plan.items.length) { toast(plan.errors[0] || t('백업에 스킬이 없어요'), true); return; }
+    closeBackup();
+    // 겹치는 스킬은 고르기 전까지 건드리지 않아요.
+    S.backup = { plan, picks: Object.fromEntries(plan.items.map(i => [i.id, i.existing ? 'skip' : 'copy'])), busy: false };
+    renderModal();
+  }
+
+  function closeBackup() {
+    const v = S.backup;
+    if (!v || v.busy) return;
+    S.backup = null;
+    renderModal();
+    run(() => call('import_discard', { ids: v.plan.items.map(i => i.id) }));
+  }
+
+  async function backupNow() {
+    const v = S.backup;
+    if (!v || v.busy) return;
+    v.busy = true;
+    renderModal();
+    const r = await run(() => call('backup_apply', { choices: Object.entries(v.picks) }));
+    v.busy = false;
+    if (!r) { renderModal(); return; }
+    S.backup = null;
+    renderModal();
+    take(r);
+    afterImport(r.slugs, [...v.plan.errors, ...r.errors], r.pending);
+  }
+
+  /** 목록의 스크롤 위치를 지키면서 다시 그려요. */
+  function renderBackup() {
+    const top = $modal.querySelector('.bk-list')?.scrollTop || 0;
+    renderModal();
+    const list = $modal.querySelector('.bk-list');
+    if (list) list.scrollTop = top;
+  }
+
+  function backupHtml() {
+    const { plan, picks, busy } = S.backup;
+    const hits = plan.items.filter(i => i.existing);
+    const n = Object.values(picks).filter(c => c !== 'skip').length;
+    const risky = plan.items.filter(i => i.security.verdict !== 'SAFE').length;
+    const modes = id => [['skip', t('건너뛰기')], ['overwrite', t('덮어쓰기')], ['copy', t('사본으로 추가')]].map(([v, l]) => [`${id}|${v}`, l]);
+    const shared = new Set(hits.map(i => picks[i.id]));
+    const rows = plan.items.map(i => `<div class="bk-row">
+        <div class="bk-t"><span class="mono">${esc(i.slug)}</span>${i.existing ? `<span class="tag ${i.same ? 'ok' : 'warn'}">${i.same ? t('내용이 같음') : t('겹침')}</span>` : `<span class="tag attn">${t('새 스킬')}</span>`}${secTag(i.security)}</div>
+        ${i.existing ? seg('backupOne', modes(i.id), `${i.id}|${picks[i.id]}`) : ''}
+        <small>${esc(i.description)}</small>
+        ${i.existing && i.existing !== i.slug ? `<small>${t('라이브러리의 {name}과 이름이 같아요', { name: `<span class="mono">${esc(i.existing)}</span>` })}</small>` : ''}
+        ${i.changed ? `<small class="warn-t">${t('내보낼 때 값을 가리거나 뺀 파일이 {n}개 있어요', { n: i.changed })}</small>` : ''}
+      </div>`).join('');
+    return `<div class="modal-back" data-act="backupBack"><div class="modal sec-modal" role="dialog" aria-modal="true" aria-label="${t('JSON 백업 가져오기')}">
+      <h3>${t('JSON 백업 가져오기')}</h3>
+      <div class="note"><span class="mono">${esc(plan.name)}</span> · ${esc(new Date(plan.exportedAt).toLocaleString(S.lang))}</div>
+      <p>${t('새 스킬 {a}개 · 겹치는 스킬 {b}개 (내용이 같은 것 {c}개)', { a: plan.items.length - hits.length, b: hits.length, c: hits.filter(i => i.same).length })}</p>
+      ${risky ? `<div class="warn">${I.shield}<span>${t('{n}개는 보안 검사에서 SAFE가 아니에요. 가져오기를 누르면 근거를 보여주고 하나씩 물어봐요.', { n: risky })}</span></div>` : ''}
+      ${plan.errors.map(e => `<div class="err">${I.alert}<span>${esc(e)}</span></div>`).join('')}
+      ${hits.length > 1 ? `<div class="row-inline"><span class="note">${t('겹치는 스킬 모두')}</span>${seg('backupAll', modes('all'), shared.size === 1 ? `all|${[...shared][0]}` : '')}</div>` : ''}
+      <div class="sec-body bk-list">${rows}</div>
+      ${hits.length ? `<div class="note">${t('덮어쓰면 지금 내용은 휴지통 폴더에 백업해 둬요.')}</div>` : ''}
+      ${busy ? `<div class="note busy">${t('가져오는 중…')}</div>` : ''}
+      <div class="btns"><span class="gap"></span>${btn('backupClose', t('취소'), { cls: 'ghost', disabled: busy })}${btn('backupNow', t('{n}개 가져오기', { n }), { cls: 'primary', icon: 'download', disabled: busy || !n })}</div>
+    </div></div>`;
+  }
+
   async function importAny(preset) {
     const examples = ['https://github.com/anthropics/skills', 'https://github.com/anthropics/skills/tree/main/skills/pdf'];
     const opts = {
@@ -2050,9 +2140,15 @@
     importFolder: () => importPick('folder'),
     importFile: () => importPick('file'),
     importLink: () => importAny(),
+    importJson: () => importJson(),
+    backupNow: () => backupNow(),
+    backupClose: () => closeBackup(),
+    // 고른 걸 실수로 잃지 않게 바깥을 눌러도 닫지 않아요.
+    backupBack: () => {},
     importGithub: () => importAny(),
     // 카드에서 고른 스킬이 있으면 그것만 골라 둬요. 휴지통의 선택은 스킬 이름이 아니라 휴지통 id라서 쓰지 않아요.
     shareOpen: () => openShare(inTrash() ? [] : [...selected]),
+    exportOpen: () => openShare(inTrash() ? [] : [...selected], true),
     shareSkill: el => openShare([el.dataset.arg]),
     shareAll: () => { const v = S.share; if (v) { v.picked = S.snap.skills.map(s => s.slug); renderModal(); } },
     shareNone: () => { const v = S.share; if (v) { v.picked = []; renderModal(); } },
@@ -2306,6 +2402,8 @@
     language: v => setSettings({ language: v }),
     hDead: v => setHealthCfg({ deadAfterDays: Number(v) }),
     hDesc: v => setHealthCfg({ descMaxChars: Number(v) }),
+    backupOne: v => { const b = S.backup; if (!b || b.busy) return; const [id, c] = v.split('|'); b.picks[id] = c; renderBackup(); },
+    backupAll: v => { const b = S.backup; if (!b || b.busy) return; for (const i of b.plan.items) if (i.existing) b.picks[i.id] = v.split('|')[1]; renderBackup(); },
     modalSeg: v => { if (S.modal) { S.modal.seg.value = v; S.lastSeg = v; renderModal(); } },
   };
 
@@ -2438,6 +2536,10 @@
     }
     if (S.bulk) {
       if (e.key === 'Escape') { e.preventDefault(); closeBulk(); }
+      return;
+    }
+    if (S.backup) {
+      if (e.key === 'Escape') { e.preventDefault(); closeBackup(); }
       return;
     }
     if (e.key === 'Escape' && (drag || selected.size)) {
