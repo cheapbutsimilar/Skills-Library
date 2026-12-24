@@ -1,5 +1,5 @@
 /* 브라우저 미리보기용 가짜 브리지. window.skillsLib과 같은 모양(window.skillsLibMock)을 줘요.
-   상태 계산(최신 / 업데이트 있음 / 설치본이 바뀜 …)은 Rust core와 같은 규칙을 따라요.
+   상태 계산(최신 / 업데이트 있음 / 설치본이 더 최신 …)은 Rust core와 같은 규칙을 따라요.
    devserver가 HTML에 이 파일을 끼워 넣어요. 실제 앱에서는 쓰지 않아요. */
 (function () {
   'use strict';
@@ -171,6 +171,19 @@
     put('codex', 'meeting-notes', lib['meeting-notes'].files);
     put('claude-code', 'api-docs', lib['api-docs'].files);
   }
+  if (qs0.get('drift')) {
+    // 방향 안내·롤백 확인 장면용 (scripts/test-sync.js): 같은 스킬이 세 곳에 있고 그중 두 곳이 라이브러리와 달라요.
+    const plate = (v, lines, updated) => {
+      const head = `---\nname: plate-repair\ndescription: ${L('촬영한 플레이트의 와이어·얼룩을 지우고 복원해요. 플레이트 정리를 부탁받으면 써요.', 'Removes wires and stains from filmed plates. Use when asked to clean up a plate.')}\nversion: ${v}\n---\n`;
+      return { updated, files: { 'SKILL.md': head + Array.from({ length: lines - 5 }, (_, i) => L(`${i + 1}단계`, `Step ${i + 1}`) + '\n').join('') } };
+    };
+    lib['plate-repair'] = Object.assign({ tags: [], favorite: false }, plate('0.1', 51, now - 200 * 60e3));
+    for (const id of ['claude-code', 'codex']) put(id, 'plate-repair', lib['plate-repair'].files);
+    // Claude Code가 설치본만 v0.3으로 올린 상태. 예전 Codex 위치에는 더 오래된 다른 판이 있어요.
+    copies['claude-code']['plate-repair'] = plate('0.3', 140, now - 5 * 60e3);
+    copies['codex-legacy']['plate-repair'] = plate('0.0.9', 45, now - 30 * H);
+    man['codex-legacy']['plate-repair'] = 'old';
+  }
   if (qs.get('empty')) { for (const t in copies) copies[t] = {}; for (const t in man) man[t] = {}; }
 
   // ── 파싱·검사 (Rust core의 간단한 판) ──
@@ -212,6 +225,19 @@
     if (rec != null) return 'conflict';
     return 'foreign';
   }
+  function side(entry) {
+    const all = Object.values(entry.files);
+    const lines = all.reduce((a, s) => a + s.replace(/\n$/, '').split('\n').length, 0);
+    const v = /^version:\s*v?(\S+)$/m.exec(entry.files['SKILL.md'] || '');
+    return Object.assign({ updated: entry.updated, files: all.length, lines }, v ? { version: v[1] } : {});
+  }
+  // Rust core의 sync::drift와 같은 규칙이에요.
+  function driftOf(st, library, installed) {
+    const gap = installed.updated - library.updated;
+    const newer = Math.abs(gap) <= 2000 ? 'unknown' : gap > 0 ? 'installed' : st === 'targetModified' ? 'unknown' : 'library';
+    const smaller = (a, b) => a.lines < b.lines || a.files < b.files;
+    return { library, installed, newer, rollback: newer === 'installed' || smaller(library, installed), pullRollback: newer === 'library' || smaller(installed, library) };
+  }
   const bytesOf = files => Object.values(files).reduce((a, s) => a + new Blob([s]).size, 0);
 
   const ATTN = ['targetModified', 'conflict', 'foreign'];
@@ -226,14 +252,14 @@
       const p = parse(s.files['SKILL.md'] || '');
       const issues = check(s.files['SKILL.md'] || '', slug);
       if (issues.some(i => i.level === 'error')) counts.withErrors++;
-      const installs = {};
+      const installs = {}, drift = {};
       for (const t of enabled) {
         const c = (copies[t.id] || {})[slug];
         const st = status(lh, c ? hash(c.files) : null, (man[t.id] || {})[slug]);
         if (st === 'synced') (man[t.id] = man[t.id] || {})[slug] = lh;
         if (st !== 'notInstalled') counts.installed++;
         if (st === 'libraryNewer') counts.updates++;
-        if (['targetModified', 'conflict', 'foreign'].includes(st)) counts.attention++;
+        if (ATTN.includes(st)) { counts.attention++; drift[t.id] = driftOf(st, side(s), side(c)); }
         installs[t.id] = st;
       }
       if (enabled.some(t => ATTN.includes(installs[t.id]))) counts.divergent++;
@@ -241,7 +267,7 @@
       installs['claude-app'] = ar == null ? 'notInstalled' : ar === lh ? 'synced' : 'libraryNewer';
       return {
         slug, name: p.name || slug, description: p.description, hash: lh, files: Object.keys(s.files).length,
-        bytes: bytesOf(s.files), updated: s.updated, issues, tags: s.tags, favorite: s.favorite, installs,
+        bytes: bytesOf(s.files), updated: s.updated, issues, tags: s.tags, favorite: s.favorite, installs, drift,
         security: secBrief(s),
       };
     });
@@ -618,7 +644,7 @@
     install: ({ slug, target, force }) => { if (isBlocked(slug) && !force) throw blockedMsg(slug); install(slug, target); return changed(); },
     uninstall: ({ slug, target }) => { delete copies[target][slug]; delete man[target][slug]; return changed(); },
     pull: ({ slug, target }) => {
-      const c = copies[target][slug]; need(slug).files = clone(c.files); lib[slug].updated = Date.now(); man[target][slug] = hash(c.files);
+      const c = copies[target][slug]; need(slug).files = clone(c.files); lib[slug].updated = c.updated; man[target][slug] = hash(c.files);
       const synced = settings.autoSync ? pushUpdates([slug]) : [];
       return { slug, synced, errors: [], snapshot: changed() };
     },

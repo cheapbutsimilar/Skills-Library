@@ -352,6 +352,34 @@ mod tests {
         assert!(backed_up);
     }
 
+    /// 실제 사고 재현: 에이전트가 설치본만 새 버전으로 올렸을 때, 스냅샷이 방향과 롤백 위험을 알려줘요.
+    #[test]
+    fn snapshot_tells_which_side_is_newer() {
+        let mut w = world();
+        let (cc, codex, old_codex) = (w.targets[0].clone(), w.targets[1].clone(), w.targets[2].clone());
+        for r in [&cc, &codex, &old_codex] {
+            install(&mut w.ctx(), "alpha", r).unwrap();
+        }
+        let skill = w.env.home.join(".claude/skills/alpha/SKILL.md");
+        let before = std::fs::metadata(&skill).unwrap().modified().unwrap();
+        std::fs::write(&skill, "---\nname: alpha\ndescription: 알파\nversion: 0.3\n---\n".to_string() + &"줄\n".repeat(200)).unwrap();
+        let f = std::fs::File::options().write(true).open(&skill).unwrap();
+        f.set_modified(before + std::time::Duration::from_secs(3 * 3600)).unwrap();
+
+        let (snap, _) = build(&w.lib, &w.targets, &mut w.man, &w.env);
+        let v = serde_json::to_value(&snap.skills[0]).unwrap();
+        assert_eq!(v["drift"].as_object().unwrap().len(), 1, "라이브러리와 같은 곳은 요약이 없어요");
+        let d = &v["drift"]["claude-code"];
+        assert_eq!((&d["newer"], &d["rollback"], &d["pullRollback"]), (&"installed".into(), &true.into(), &false.into()));
+        assert_eq!((&d["installed"]["version"], &d["installed"]["lines"]), (&"0.3".into(), &205.into()));
+
+        // 설치본으로 갱신하면 차이가 사라지고, 나머지 두 곳은 안전하게 적용할 수 있는 업데이트가 돼요.
+        pull(&mut w.ctx(), "alpha", &cc).unwrap();
+        let (snap, _) = build(&w.lib, &w.targets, &mut w.man, &w.env);
+        assert!(snap.skills[0].drift.is_empty());
+        assert_eq!((w.st("alpha", 0), w.st("alpha", 1), w.st("alpha", 2)), (Status::Synced, Status::LibraryNewer, Status::LibraryNewer));
+    }
+
     #[test]
     fn snapshot_counts_and_external() {
         let mut w = world();

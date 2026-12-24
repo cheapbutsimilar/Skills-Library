@@ -37,6 +37,16 @@
     return `${dt.getFullYear()}.${dt.getMonth() + 1}.${dt.getDate()}`;
   }
 
+  /** 두 시각을 나란히 견줄 때: 오늘이면 "15:29", 아니면 "12/23 15:29" (해가 다르면 연도까지) */
+  function clock(ms, now) {
+    if (!ms) return '—';
+    const d = new Date(ms), n = new Date(now || Date.now());
+    const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    if (d.toDateString() === n.toDateString()) return hm;
+    const md = `${d.getMonth() + 1}/${d.getDate()} ${hm}`;
+    return d.getFullYear() === n.getFullYear() ? md : `${d.getFullYear()}/${md}`;
+  }
+
   function debounce(fn, ms) {
     let t = null;
     const f = (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
@@ -82,5 +92,5 @@
     return platform === 'macos' ? '⌘' + key : 'Ctrl+' + key;
   }
 
-  window.SL_UTIL = { esc, bytes, compact, ago, debounce, accelFromEvent, accelLabel, modKey };
+  window.SL_UTIL = { esc, bytes, compact, ago, clock, debounce, accelFromEvent, accelLabel, modKey };
 })();

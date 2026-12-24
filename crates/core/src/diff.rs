@@ -70,7 +70,7 @@ pub struct DirDiff {
     pub same: usize,
 }
 
-fn read_text(p: &Path) -> Option<String> {
+pub(crate) fn read_text(p: &Path) -> Option<String> {
     let m = fs::metadata(p).ok()?;
     if m.len() > TEXT_MAX {
         return None;

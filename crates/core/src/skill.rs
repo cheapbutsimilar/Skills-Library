@@ -23,6 +23,16 @@ pub struct Parsed {
     pub body: String,
 }
 
+impl Parsed {
+    /// 머리말의 `version` 또는 `metadata.version` (맨 앞의 'v'는 빼요).
+    pub fn version(&self) -> Option<String> {
+        let fm = self.fm.as_ref()?;
+        let v = fm.get("version").or_else(|| fm.get("metadata")?.get("version"))?;
+        let v: String = scalar(v).trim().trim_start_matches(['v', 'V']).chars().take(24).collect();
+        (!v.is_empty()).then_some(v)
+    }
+}
+
 /// (머리말 텍스트, 본문)으로 나눠요. 머리말이 없으면 `None`.
 pub fn split(raw: &str) -> (Option<&str>, &str) {
     let s = raw.strip_prefix('\u{feff}').unwrap_or(raw);

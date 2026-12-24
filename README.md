@@ -166,8 +166,8 @@ When a new version is available, the app shows its release notes before anything
   (or the **Install n** button on an agent's card). It fills in what is missing or out of date and leaves copies you edited in place alone.
 - **Sync** — content hashes are recorded at install time, so the app knows whether the library or the installed copy changed.
   With auto sync on (the default), edits in the library spread to every installed copy right away. Copies edited in place are left alone.
-- **Diff before you choose** — when an installed copy was *changed in place* or *both sides changed*, open **Compare** to see a
-  file-by-file, line-by-line diff between the library original and the installed copy, then import or overwrite from the same view.
+- **Diff before you choose** — when an installed copy differs from the library, open **Compare** to see a
+  file-by-file, line-by-line diff between the library original and the installed copy, then update the library or revert the installed copy from the same view.
 - **Import from GitHub** — paste a repository or folder URL (`https://github.com/owner/repo` or `…/tree/branch/path`).
   Every folder with a `SKILL.md` is downloaded, validated and added to the library. Folders, ZIP and `.skill` files work too, and so does a single `.md` file (missing frontmatter is filled in from the file name and first paragraph) —
   even by drag and drop. On first launch, skills that are already installed are copied into the library (originals untouched).
@@ -243,9 +243,9 @@ When a new version is available, the app shows its release notes before anything
 
 <p align="center"><img src="docs/assets/compare-diff.gif" width="860" alt="Overview shows a copy that changed in place; Compare opens a line-by-line diff between the library original and the installed copy, overwrite replaces it, and Update brings another agent up to date" /></p>
 
-- **One to-do list for every agent** — the **Overview** shows what needs attention: copies *changed in place*, *update available* and skills that exist only in an agent (*not in library*), each with the action that fixes it.
+- **One to-do list for every agent** — the **Overview** shows what needs attention: *installed copy is newer* (or *library is newer*), *update available* and skills that exist only in an agent (*not in library*), each with the action that fixes it.
 - **Compare before you choose** — **Compare** opens a file-by-file, line-by-line diff between the library original (red `−`) and the installed copy (green `+`), including files that exist on only one side.
-- **Pick the side** — from the same view, **Installed → import to library** pulls the edited copy into the library, or **Library → overwrite installed** replaces the installed copy. Whichever you choose, the replaced content is backed up to the trash.
+- **Pick the side** — from the same view, **Update library** pulls the edited copy into the library (installed → library), or **Revert installed copy** replaces the installed copy (library → installed). The button that keeps the newer side is highlighted, and the app asks again before replacing newer or longer content. Whichever you choose, the replaced content is backed up to the trash.
 - **Update available** — when the library is newer than an installed copy, **Update** (or **Apply all updates** on the Overview) pushes the new version, and auto sync does the same by itself when it is on.
 
 **Compare (diff) — library original vs installed copy**
@@ -312,9 +312,7 @@ If your paths differ, use **Locations › Change path**. **Add project** lets yo
 |---|---|---|
 | Up to date | Same as the library | Remove |
 | Update available | The library is newer | Update (automatic with auto sync) |
-| Changed in place | Someone edited the installed copy | Compare · Import (installed → library) · Overwrite |
-| Both changed | Both sides were edited | Compare · Import · Overwrite (the other side is backed up to the trash) |
-| Different skill, same name | Not installed by this app, only the name matches | Compare · Import · Overwrite |
+| Installed copy is newer · Library is newer · Contents differ | The installed copy differs from the library — it was edited in place, both sides were edited, or it is a same-named skill this app did not install. Which side is newer is judged by file modification times | Compare · Update library (installed → library) · Revert installed copy (library → installed) — the replaced side is backed up to the trash |
 
 ## Skill Health Report
 
