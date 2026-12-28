@@ -1,11 +1,11 @@
-// 라이브러리 화면 검사: 즐겨찾기·별/체크박스 정렬·우클릭 메뉴·카테고리·죽은 스킬 사유·단축키.
+// 라이브러리 화면 검사: 즐겨찾기·별/체크박스 정렬·우클릭 메뉴·카테고리·오래 안 쓴 스킬 사유·단축키.
 // 미리보기 서버(npm run preview)와 Playwright로 돌려요 (preview.js와 같아요).
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 
 const TXT = {
-  ko: { dead: /마지막 발동 \d+일 전 \(기준: 30일 이상\)/, never: /발동 기록 없음/, none: '미분류', uses: '최근 30일 발동 0회', imp: '가져오기' },
-  en: { dead: /Last used \d+ days ago \(threshold: 30 days or more\)/, never: /No invocation in/, none: 'Uncategorized', uses: '0 uses in the last 30 days', imp: 'Import' },
+  ko: { dead: /마지막 발동 \d+일 전 \(기준: 30일 이상\)/, never: /발동 기록 없음/, none: '미분류', uses: '최근 30일 발동 0회', imp: '가져오기', elsewhere: '다른 에이전트에서 썼는지는 알 수 없어요' },
+  en: { dead: /Last used \d+ days ago \(threshold: 30 days or more\)/, never: /No invocation in/, none: 'Uncategorized', uses: '0 uses in the last 30 days', imp: 'Import', elsewhere: 'use in other agents is unknown' },
 };
 
 async function test(page, lang) {
@@ -53,13 +53,30 @@ async function test(page, lang) {
   await tile(a).locator('.fav').click();
   await until(x => !window.__SL.S.snap.skills.find(s => s.slug === x).favorite, a);
 
-  // ── 죽은 스킬: 배지 툴팁과 상세 화면 근거 ──
+  // ── 카드 아래쪽: 보안 검사는 늘 오른쪽 끝 같은 자리, 정리할 거리는 왼쪽. 카드 높이는 모두 같아요 ──
+  for (const width of [1240, 1000, 1600]) {
+    await page.setViewportSize({ width, height: 900 });
+    const metas = await page.locator('.skill').evaluateAll(els => els.map(el => {
+      const c = el.getBoundingClientRect(), s = el.querySelector('.tag.sec').getBoundingClientRect(), st = el.querySelector('.m-state').getBoundingClientRect();
+      return { h: c.height, right: c.right - s.right, bottom: c.bottom - s.bottom, over: st.right - s.left, hidden: [...el.querySelectorAll('.m-state .tag:not(.muted)')].filter(x => x.getBoundingClientRect().bottom > st.bottom + 0.5).map(x => x.innerText), sticks: el.scrollWidth - el.clientWidth };
+    }));
+    for (const m of metas) {
+      for (const k of ['h', 'right', 'bottom']) assert.ok(Math.abs(m[k] - metas[0][k]) < 0.01, `${width} ${k} ${JSON.stringify(m)}`);
+      assert.ok(m.over <= 0 && m.sticks <= 0 && !m.hidden.length, `${width} ${JSON.stringify(m)}`);
+    }
+  }
+  await page.setViewportSize({ width: 1340, height: 860 });
+  assert.ok(!/죽은|\bdead\b/i.test(await page.locator('body').innerText()));
+
+  // ── 오래 안 쓴 스킬: 배지 툴팁과 상세 화면 근거 ──
   const deadList = await page.evaluate(() => window.__SL.S.health.skills.filter(x => x.verdict === 'dead').map(x => ({ slug: x.slug, last: x.reasons[0].actual })));
   assert.ok(deadList.some(x => x.last != null) && deadList.some(x => x.last == null));
   for (const d of deadList) {
-    const tip = await tile(d.slug).locator('.tag.crit[title]').getAttribute('title');
+    const tip = await tile(d.slug).locator('.tag.idle').getAttribute('title');
     assert.match(tip, d.last == null ? T.never : T.dead);
     assert.ok(tip.includes(T.uses));
+    const other = await page.evaluate(x => Object.entries(window.__SL.S.snap.skills.find(s => s.slug === x).installs).some(([id, st]) => id !== 'claude-code' && st !== 'notInstalled'), d.slug);
+    assert.equal(tip.includes(T.elsewhere), other, tip);
   }
   const dead = deadList.find(x => x.last != null).slug;
   await page.evaluate(x => window.__SL.openSkill(x), dead);

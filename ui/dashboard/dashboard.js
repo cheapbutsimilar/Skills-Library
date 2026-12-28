@@ -352,15 +352,15 @@
       return `<span class="pip ${cls}" title="${esc(tName(tg))}: ${syncLabel(s.slug, tg.id)}">${agentBadge(tg.agent)}</span>`;
     }).join('');
     const e = errCount(s), w = warnCount(s);
+    // 왼쪽은 정리할 거리(형식 문제·오래 안 씀), 오른쪽 끝은 늘 보안 검사예요. 섞이지 않게 자리와 모양을 나눠요.
+    const issue = e || w ? `<span class="tag ${e ? 'crit' : 'warn'}" title="${esc(s.issues.map(i => i.msg).join('\n'))}">${e ? t('형식 오류 {n}', { n: e }) : t('형식 경고 {n}', { n: w })}</span>` : '';
     return `<button class="skill" id="card-${esc(s.slug)}" data-act="open" data-arg="${esc(s.slug)}">
       <div class="top"><span class="nm">${esc(s.slug)}</span></div>
       <div class="desc ${s.description ? '' : 'none'}">${esc(s.description || t('설명이 없어요'))}</div>
-      <div class="foot">${pips}<span class="gap"></span>
-        ${s.tags.slice(0, 2).map(x => `<span class="tag">${esc(x)}</span>`).join('')}
-        ${e ? `<span class="tag crit">${t('오류 {n}', { n: e })}</span>` : w ? `<span class="tag warn">${t('경고 {n}', { n: w })}</span>` : ''}
-        ${(healthOf(s.slug) || {}).verdict === 'dead' ? verdictTag(healthOf(s.slug)) : ''}
-        ${secTag(s.security, s.slug)}
-        <span class="tag muted">${ago(s.updated)}</span></div>
+      <div class="meta">
+        <div class="m-row"><span class="m-pips">${pips}</span><span class="m-tags" title="${esc(s.tags.map(x => '#' + x).join(' '))}">${s.tags.map(x => `<span>#${esc(x)}</span>`).join('')}</span></div>
+        <div class="m-row"><span class="m-state">${issue}${(healthOf(s.slug) || {}).verdict === 'dead' ? verdictTag(healthOf(s.slug)) : ''}<span class="tag muted">${ago(s.updated)}</span></span>${secTag(s.security, s.slug)}</div>
+      </div>
     </button>`;
   }
 
@@ -1215,13 +1215,19 @@
     if (!x || !x.reasons.length) return '';
     return `<div class="why"><div class="why-h">${t('사용 판정')} ${verdictTag(x)}</div>
       <table><thead><tr><th>${t('실제 값')}</th><th>${t('판정 기준')}</th></tr></thead><tbody>${x.reasons.map(r => { const p = reasonParts(x, r); return `<tr><td>${esc(p.text)}</td><td>${esc(p.limit) || '—'}</td></tr>`; }).join('')}</tbody></table>
-      ${x.verdict === 'dead' ? `<div class="note">${t('기준을 모두 채워서 죽은 스킬로 봤어요. 기간은 스킬 건강에서 바꿀 수 있어요.')}</div>` : ''}</div>`;
+      ${x.verdict === 'dead' ? `<div class="note">${t('기간 안에 쓴 기록이 없다는 뜻이고, 스킬에 문제가 있다는 뜻은 아니에요. 기간은 스킬 건강에서 바꿀 수 있어요.')}${esc(elsewhere(x.slug))}</div>` : ''}</div>`;
+  }
+  /** 로그를 읽지 않는 에이전트에도 설치돼 있으면, 거기서 쓴 건 모른다고 알려줘요. */
+  function elsewhere(slug) {
+    const s = skillBy(slug), read = S.health.usage.sources;
+    const other = s && enabledTargets().some(tg => !read.includes(tg.agent) && s.installs[tg.id] && s.installs[tg.id] !== 'notInstalled');
+    return other ? ' ' + t('Claude Code 기록만 읽어서, 다른 에이전트에서 썼는지는 알 수 없어요.') : '';
   }
   function verdictTag(x) {
     const days = S.health.config.deadAfterDays;
     switch (x.verdict) {
-      case 'active': return `<span class="tag ok">${t('쓰는 중')}</span>`;
-      case 'dead': return `<span class="tag crit" title="${esc(x.reasons.slice(0, 2).map(r => reasonLine(x, r)).join('\n'))}">${t('{x}죽은 스킬', { x: '' })}</span>`; // {x}: 영어에서 머리글("Dead skills")과 태그("Dead")를 다르게 쓰려고 키를 나눴어요
+      case 'active': return `<span class="tag muted">${t('쓰는 중')}</span>`;
+      case 'dead': return `<span class="tag idle" title="${esc(x.reasons.slice(0, 2).map(r => reasonLine(x, r)).concat(elsewhere(x.slug).trim() || []).join('\n'))}">${t('오래 안 씀')}</span>`;
       case 'tooNew': return `<span class="tag muted" title="${esc(t('만들거나 설치한 지 {d}일이 안 돼서 아직 판단하지 않아요', { d: days }))}">${t('새 스킬 · 판단 전')}</span>`;
       case 'unmeasured': return `<span class="tag muted" title="${esc(WHY()[x.unmeasured] || '')}">${t('측정 안 됨')}</span>`;
       default: return `<span class="tag muted">${t('설치 안 됨')}</span>`;
@@ -1252,7 +1258,7 @@
     if (T.uses30 == null) parts.push(t('최근 {d}일 발동 <b>측정 안 됨</b>', { d }));
     else {
       parts.push(t('최근 {d}일 발동 <b>{n}회</b>', { d, n: T.uses30 }));
-      parts.push(h.usage.shortLogs ? t('죽은 스킬 <b>판단 전</b>') : t('죽은 스킬 <b>{n}개</b>', { n: T.dead }));
+      parts.push(h.usage.shortLogs ? t('오래 안 쓴 스킬 <b>판단 전</b>') : t('오래 안 쓴 스킬 <b>{n}개</b>', { n: T.dead }));
       if (T.dead) parts.push(t('정리 시 <b>{tok} tok</b> 절약', { tok: tok(T.deadTokens) }));
     }
     return `<div class="card hbar"><div class="tip-line">${I.pulse}<span>${parts.join(' · ')}</span></div>${btn('goto', t('건강 리포트'), { cls: T.dead ? 'primary sm' : 'sm', arg: 'health' })}</div><div class="spacer"></div>`;
@@ -1296,11 +1302,11 @@
     const U = h.usage;
     if (!U.measured) {
       const why = U.reason === 'unreadable' ? t('에이전트 로그가 있는데 읽지 못했어요 (폴더 권한을 확인해 주세요).') : t('이 컴퓨터에서 Claude Code 로그를 찾지 못했어요.');
-      return `<div class="card banner warn"><div class="tip-line">${I.info}<span>${why} ${t('그래서 발동 횟수는 <b>측정 안 됨</b>이에요 — 0회와 달라요. 죽은 스킬도 판단하지 않아요. 고정비(추정)는 로그 없이도 계산해요.')}</span></div></div>`;
+      return `<div class="card banner warn"><div class="tip-line">${I.info}<span>${why} ${t('그래서 발동 횟수는 <b>측정 안 됨</b>이에요 — 0회와 달라요. 오래 안 쓴 스킬도 판단하지 않아요. 고정비(추정)는 로그 없이도 계산해요.')}</span></div></div>`;
     }
     const out = [t('Claude Code 로그 파일 {n}개를 읽었어요 ({roots}).', { n: U.files, roots: U.roots.map(r => `<span class="mono">${esc(r)}</span>`).join(', ') })];
     if (U.coverageDays != null) out.push(t('남아 있는 로그는 약 {n}일치예요.', { n: U.coverageDays }));
-    if (U.shortLogs) out.push(t('로그가 일주일치도 안 돼서 죽은 스킬은 아직 판단하지 않아요.'));
+    if (U.shortLogs) out.push(t('로그가 일주일치도 안 돼서 오래 안 쓴 스킬은 아직 판단하지 않아요.'));
     else if (U.coverageDays != null && U.coverageDays < h.windows[1]) out.push(t('그보다 오래된 발동은 셀 수 없어요 — Claude Code는 오래된 로그를 지워요 (기본 30일, cleanupPeriodDays 설정).'));
     if (U.filesFailed) out.push(t('읽지 못한 파일 {n}개는 건너뛰었어요.', { n: U.filesFailed }));
     if (U.badLines) out.push(t('깨진 줄 {n}개는 건너뛰었어요.', { n: U.badLines }));
@@ -1331,14 +1337,14 @@
     const dead = h.skills.filter(x => x.verdict === 'dead');
     const bloated = h.skills.filter(x => x.suggestion);
     const actions = btn('healthRefresh', t('다시 계산'), { icon: 'refresh', disabled: S.healthBusy })
-      + (dead.length ? btn('archiveDead', t('죽은 스킬 {n}개 보관', { n: dead.length }), { cls: 'primary', icon: 'archive' }) : '');
+      + (dead.length ? btn('archiveDead', t('오래 안 쓴 스킬 {n}개 보관', { n: dead.length }), { cls: 'primary', icon: 'archive' }) : '');
 
     const kUses = T.uses30 == null
       ? `<span class="v na">${t('측정 안 됨')}</span><span class="s">${WHY()[U.reason] || ''}</span>`
       : `<span class="v">${t('{n}<small>회</small>', { n: T.uses30 })}</span><span class="s">${t('최근 {d}일 {n}회', { d: d2, n: T.uses90 })}</span>`;
     const kDead = !U.measured || U.shortLogs
       ? `<span class="v na">${t('판단 전')}</span><span class="s">${t('로그가 충분해야 판단해요')}</span>`
-      : `<span class="v ${T.dead ? 'crit' : ''}">${t('{n}<small>개</small>', { n: T.dead })}</span><span class="s">${T.dead ? t('정리 시 {tok} tok 절약(추정)', { tok: tok(T.deadTokens) }) : t('{d}일 동안 안 불린 설치 스킬 없음', { d: cfg.deadAfterDays })}</span>`;
+      : `<span class="v">${t('{n}<small>개</small>', { n: T.dead })}</span><span class="s">${T.dead ? t('정리 시 {tok} tok 절약(추정)', { tok: tok(T.deadTokens) }) : t('{d}일 동안 안 불린 설치 스킬 없음', { d: cfg.deadAfterDays })}</span>`;
 
     const rows = healthSorted().map(x => `<tr class="click" data-act="open" data-arg="${esc(x.slug)}">
         <td class="nm"><span class="mono">${esc(x.slug)}</span><small>${t('description {n}자', { n: x.cost.descChars })}${x.bloated ? ` · <span class="warn-t">${t('압축 후보')}</span>` : ''}</small></td>
@@ -1369,7 +1375,7 @@
       <div class="grid4">
         <div class="card kpi"><span class="k">${t('매 세션 고정비')} ${estTag()}</span><span class="v">${tok(T.installedTokens)}<small>tok</small></span><span class="s">${t('설치된 스킬 {n}개의 name + description', { n: T.installedSkills })}</span></div>
         <div class="card kpi"><span class="k">${t('최근 {d}일 발동', { d: d1 })}</span>${kUses}</div>
-        <div class="card kpi"><span class="k">${t('죽은 스킬')}</span>${kDead}</div>
+        <div class="card kpi"><span class="k">${t('오래 안 쓴 스킬')}</span>${kDead}</div>
         <div class="card kpi"><span class="k">${t('비대한 description')}</span><span class="v ${T.bloated ? 'warn' : ''}">${t('{n}<small>개</small>', { n: T.bloated })}</span><span class="s">${T.bloated ? t('줄이면 약 {tok} tok 절약(추정)', { tok: tok(T.bloatTokens) }) : t('{n}자를 넘는 description 없음', { n: cfg.descMaxChars })}</span></div>
       </div>
       ${U.measured ? usageNote(h) : ''}
@@ -1397,7 +1403,7 @@
 
       <h2>${t('기준')}</h2>
       <div class="card"><div class="rows">
-        ${row(t('죽은 스킬 기준 기간'), t('켜진 설치 위치에 설치돼 있는데 이 기간 동안 한 번도 안 불리면 죽은 스킬로 봐요. 그보다 새 스킬은 판단하지 않아요.'), seg('hDead', [30, 60, 90].map(n => [n, t('{d}일', { d: n })]), cfg.deadAfterDays))}
+        ${row(t('오래 안 쓴 스킬 기준 기간'), t('켜진 설치 위치에 설치돼 있는데 이 기간 동안 한 번도 안 불리면 오래 안 쓴 스킬로 봐요. 그보다 새 스킬은 판단하지 않아요.'), seg('hDead', [30, 60, 90].map(n => [n, t('{d}일', { d: n })]), cfg.deadAfterDays))}
         ${row(t('description 압축 후보 기준'), t('이 글자 수를 넘으면 압축 후보로 표시해요. 스킬 규칙의 상한은 1024자예요.'), seg('hDesc', [300, 500, 1024].map(n => [n, t('{n}자', { n })]), cfg.descMaxChars))}
       </div><div class="spacer"></div>
       <div class="note">${t('추정식: <span class="mono">{f}</span> — 스킬마다 name과 description 전체를 세요. 실제 토크나이저가 아니라 넉넉하게 잡은 어림값이라, 실제 값과 다를 수 있어요.', { f: esc(h.formula) })}</div></div>
@@ -1409,8 +1415,8 @@
     if (S.page === 'skill' && slugs.includes(S.slug) && !(await leaveOk())) return;
     const list = slugs.slice(0, 8).map(s => `<span class="mono">${esc(s)}</span>`).join(', ') + (slugs.length > 8 ? ' …' : '');
     const r = await ask({
-      title: dead ? t('죽은 스킬 {n}개를 보관할까요?', { n: slugs.length }) : t('{name}을(를) 보관할까요?', { name: slugs[0] }),
-      msg: (dead ? list + '<br><br>' : '') + t('지우지 않아요. 라이브러리 폴더의 <span class="mono">_archive/</span>로 옮기고, 이 앱이 설치했고 따로 고치지 않은 설치본은 휴지통으로 옮겨요. 따로 고친 설치본은 그대로 둬요. 보관함에서 언제든 복원할 수 있어요.'),
+      title: dead ? t('오래 안 쓴 스킬 {n}개를 보관할까요?', { n: slugs.length }) : t('{name}을(를) 보관할까요?', { name: slugs[0] }),
+      msg: (dead ? list + '<br><br>' : '') + (dead && slugs.some(elsewhere) ? t('Claude Code 기록만 읽어서, 다른 에이전트에서 썼는지는 알 수 없어요.') + ' ' : '') + t('지우지 않아요. 라이브러리 폴더의 <span class="mono">_archive/</span>로 옮기고, 이 앱이 설치했고 따로 고치지 않은 설치본은 휴지통으로 옮겨요. 따로 고친 설치본은 그대로 둬요. 보관함에서 언제든 복원할 수 있어요.'),
       ok: t('보관'),
     });
     if (r !== 'ok') return;
