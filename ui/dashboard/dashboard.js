@@ -359,7 +359,7 @@
       <div class="desc ${s.description ? '' : 'none'}">${esc(s.description || t('설명이 없어요'))}</div>
       <div class="meta">
         <div class="m-row"><span class="m-pips">${pips}</span><span class="m-tags" title="${esc(s.tags.map(x => '#' + x).join(' '))}">${s.tags.map(x => `<span>#${esc(x)}</span>`).join('')}</span></div>
-        <div class="m-row"><span class="m-state">${issue}${(healthOf(s.slug) || {}).verdict === 'dead' ? verdictTag(healthOf(s.slug)) : ''}<span class="tag muted">${ago(s.updated)}</span></span>${secTag(s.security, s.slug)}</div>
+        <div class="m-row"><span class="m-state">${issue}${(healthOf(s.slug) || {}).verdict === 'dead' ? verdictTag(healthOf(s.slug)) : ''}</span><span class="m-date"><span class="tag muted">${ago(s.updated)}</span></span>${secTag(s.security, s.slug)}</div>
       </div>
     </button>`;
   }

@@ -53,16 +53,19 @@ async function test(page, lang) {
   await tile(a).locator('.fav').click();
   await until(x => !window.__SL.S.snap.skills.find(s => s.slug === x).favorite, a);
 
-  // ── 카드 아래쪽: 보안 검사는 늘 오른쪽 끝 같은 자리, 정리할 거리는 왼쪽. 카드 높이는 모두 같아요 ──
-  for (const width of [1240, 1000, 1600]) {
+  // ── 카드 아래쪽: 보안 검사는 늘 오른쪽 끝, 정리할 거리는 왼쪽. 최소 창(900px)부터 상태는 숨거나 겹치지 않아요 ──
+  for (let width = 900; width <= 1700; width += 20) {
     await page.setViewportSize({ width, height: 900 });
     const metas = await page.locator('.skill').evaluateAll(els => els.map(el => {
-      const c = el.getBoundingClientRect(), s = el.querySelector('.tag.sec').getBoundingClientRect(), st = el.querySelector('.m-state').getBoundingClientRect();
-      return { h: c.height, right: c.right - s.right, bottom: c.bottom - s.bottom, over: st.right - s.left, hidden: [...el.querySelectorAll('.m-state .tag:not(.muted)')].filter(x => x.getBoundingClientRect().bottom > st.bottom + 0.5).map(x => x.innerText), sticks: el.scrollWidth - el.clientWidth };
+      const box = x => x.getBoundingClientRect(), c = box(el), s = box(el.querySelector('.tag.sec')), row = box(el.querySelectorAll('.m-row')[1]);
+      const tags = [...el.querySelectorAll('.m-state .tag')].map(x => { const r = box(x); return { t: x.innerText, r: r.right, top: r.top, bottom: r.bottom }; });
+      return { slug: el.id, h: c.height, right: c.right - s.right, tags, sec: s.left,
+        lost: tags.filter(x => x.r > s.left || x.top < row.top - 0.5 || x.bottom > row.bottom + 0.5).map(x => x.t), sticks: el.scrollWidth - el.clientWidth,
+        cut: [...el.querySelectorAll('.m-tags > span, .m-date > span')].filter(x => { const r = box(x), p = box(x.parentElement); return r.top < p.bottom - 1 && (r.left < p.left - 0.5 || r.right > p.right + 0.5); }).map(x => x.innerText) };
     }));
     for (const m of metas) {
-      for (const k of ['h', 'right', 'bottom']) assert.ok(Math.abs(m[k] - metas[0][k]) < 0.01, `${width} ${k} ${JSON.stringify(m)}`);
-      assert.ok(m.over <= 0 && m.sticks <= 0 && !m.hidden.length, `${width} ${JSON.stringify(m)}`);
+      assert.ok(Math.abs(m.right - metas[0].right) < 0.01 && !m.lost.length && !m.cut.length && m.sticks <= 0, `${width} ${JSON.stringify(m)}`);
+      if (width >= 1240) assert.ok(Math.abs(m.h - metas[0].h) < 0.01, `${width} ${JSON.stringify(m)}`);
     }
   }
   await page.setViewportSize({ width: 1340, height: 860 });
