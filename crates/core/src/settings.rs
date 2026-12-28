@@ -8,7 +8,11 @@ use crate::targets::{builtin_targets, Agent, Target};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-pub const VERSION: u32 = 4;
+pub const VERSION: u32 = 5;
+/// 어디서든 검색의 기본 단축키
+pub const DEFAULT_HOTKEY: &str = "Shift+Alt+F";
+/// v4까지의 기본 단축키. 직접 고른 적 없는 사람만 새 기본값으로 옮겨요.
+const OLD_DEFAULT_HOTKEY: &str = "CommandOrControl+Alt+K";
 pub const PRESETS: &[&str] = &["iris", "ember", "forest", "ocean", "ink", "sand"];
 pub const FONTS: &[&str] = &["pretendard", "segoe", "malgun", "noto", "system"];
 pub const ZOOMS: &[u32] = &[90, 100, 110, 125];
@@ -110,7 +114,7 @@ impl Default for Settings {
             auto_update: true,
             close_to_tray: true,
             hotkey_enabled: true,
-            hotkey: "CommandOrControl+Alt+K".into(),
+            hotkey: DEFAULT_HOTKEY.into(),
             notify_external: true,
             sort: "name".into(),
             health: Health::default(),
@@ -119,7 +123,7 @@ impl Default for Settings {
     }
 }
 
-fn is_hex_color(s: &str) -> bool {
+pub(crate) fn is_hex_color(s: &str) -> bool {
     s.len() == 7 && s.starts_with('#') && s[1..].chars().all(|c| c.is_ascii_hexdigit())
 }
 
@@ -262,6 +266,10 @@ fn migrate(v: &mut Value) {
     // 켤지는 앱이 `targets::detect_enabled`로 정해요 (설정 파일에 없던 대상만).
     // v2 → v3: Antigravity·Cursor·Windsurf 기본 대상과 language(system)가 생겼어요. 위와 같은 방식이에요.
     // v3 → v4: health(건강 리포트 기준값)가 생겼어요. 없으면 기본값이 채워져요.
+    // v4 → v5: 어디서든 검색의 기본 단축키가 바뀌었어요. 예전 기본값 그대로면 새 기본값으로 바꾸고, 직접 정한 키는 그대로 둬요.
+    if ver < 5 && v.get("hotkey").and_then(Value::as_str) == Some(OLD_DEFAULT_HOTKEY) {
+        v["hotkey"] = Value::from(DEFAULT_HOTKEY);
+    }
     if let Some(o) = v.as_object_mut() {
         o.insert("v".into(), Value::from(VERSION));
     }
@@ -424,8 +432,17 @@ mod tests {
     }
 
     #[test]
+    fn old_default_hotkey_moves_to_the_new_one_once() {
+        assert_eq!(Settings::default().hotkey, "Shift+Alt+F");
+        assert_eq!(from_value(json!({"v": 4, "hotkey": "CommandOrControl+Alt+K"})).hotkey, DEFAULT_HOTKEY);
+        assert_eq!(from_value(json!({"v": 4, "hotkey": "CommandOrControl+Shift+J"})).hotkey, "CommandOrControl+Shift+J");
+        // v5에서 예전 키를 일부러 고른 사람은 그대로 둬요.
+        assert_eq!(from_value(json!({"v": 5, "hotkey": "CommandOrControl+Alt+K"})).hotkey, "CommandOrControl+Alt+K");
+    }
+
+    #[test]
     fn hotkey_validation() {
-        assert!(valid_hotkey("CommandOrControl+Alt+K"));
+        assert!(valid_hotkey(DEFAULT_HOTKEY));
         assert!(!valid_hotkey("K"));
         assert!(!valid_hotkey("Ctrl+"));
         assert!(!valid_hotkey("Ctrl+<"));

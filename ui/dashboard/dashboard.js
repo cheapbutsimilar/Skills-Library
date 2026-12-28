@@ -5,7 +5,7 @@
   'use strict';
 
   const api = window.skillsLib;
-  const { esc, bytes, ago, clock, debounce, accelFromEvent, accelLabel, modKey } = window.SL_UTIL;
+  const { esc, bytes, ago, clock, debounce, accelFromEvent, accelMatches, letterKey, accelLabel, modKey } = window.SL_UTIL;
   const { I, agentBadge } = window.SL_ICONS;
   const TH = window.SL_THEME;
   const L10N = window.SL_I18N;
@@ -14,6 +14,7 @@
   const $modal = document.getElementById('modal-root');
   const $toast = document.getElementById('toast');
   const $drop = document.getElementById('drop');
+  const $menu = document.getElementById('menu');
 
   const REPO_URL = 'https://github.com/cheapbutsimilar/Skills-Library';
   const SPONSOR_URL = 'https://github.com/sponsors/cheapbutsimilar';
@@ -23,7 +24,7 @@
     dataDir: '', defaultLibrary: '', hotkeyError: null, firstImported: 0,
     page: 'overview', slug: null, tab: 'install', detail: null,
     draft: null, issues: null, file: null,
-    q: '', tag: null, filter: 'all', trash: [],
+    q: '', tag: null, cat: null, filter: 'all', trash: [],
     creating: null, rec: false, modal: null, tagInput: '',
     diff: null, share: null, bulk: null, backup: null, sec: null, lastKey: '', lang: 'ko',
     health: null, healthBusy: false, healthAgain: false, hSort: 'cost', hDir: -1,
@@ -209,7 +210,8 @@
         <div class="mini"><span>${t('자동 동기화')}</span>${sw(`data-set="autoSync" aria-label="${t('자동 동기화')}"`, S.settings.autoSync)}</div>
         <div class="hint">
           ${S.settings.hotkeyEnabled ? `<div><span>${t('어디서든 검색')}</span><kbd>${esc(accelLabel(S.settings.hotkey, S.platform))}</kbd></div>` : `<div><span>${t('검색')}</span><kbd>/</kbd></div>`}
-          <div><span>${t('새 스킬')}</span><kbd>${mk('N')}</kbd></div>
+          <div><span>${t('링크·코드 가져오기')}</span><kbd>${mk('N')}</kbd></div>
+          <button class="hint-act" data-act="createOpen"><span>${t('새 스킬')}</span>${I.plus}</button>
         </div>
         <div class="side-links">
           <button class="side-link" data-act="openRepo" title="${t('GitHub 저장소')}" aria-label="${t('GitHub 저장소')}">${I.github}<span>GitHub</span></button>
@@ -318,7 +320,11 @@
   }
 
   // ───────────────────────── 라이브러리 ─────────────────────────
-  function filtered() {
+  const categoryBy = id => S.snap.categories.find(c => c.id === id);
+  const catDot = c => (c && c.color ? `<i class="dot" style="background:${esc(c.color)}"></i>` : '');
+
+  /** 상태 탭·검색어·태그까지 적용한 목록 (카테고리는 빼고 — 카테고리 칩의 개수도 이걸로 세요). */
+  function matching() {
     const q = S.q.trim().toLowerCase();
     let list = S.snap.skills.slice();
     if (q) list = list.filter(s => (s.slug + ' ' + s.name + ' ' + s.description + ' ' + s.tags.join(' ')).toLowerCase().includes(q));
@@ -329,6 +335,11 @@
     if (S.filter === 'none') list = list.filter(s => !anyInst(s));
     if (S.filter === 'updates') list = list.filter(s => ids.some(id => s.installs[id] === 'libraryNewer' || isAttn(s.installs[id])));
     if (S.filter === 'issues') list = list.filter(s => s.issues.length);
+    return list;
+  }
+
+  function filtered(list = matching()) {
+    if (S.cat) list = list.filter(s => (s.category || 'none') === S.cat);
     const by = S.settings.sort === 'updated' ? (a, b) => b.updated - a.updated : (a, b) => a.slug.localeCompare(b.slug);
     list.sort((a, b) => (b.favorite - a.favorite) || by(a, b));
     return list;
@@ -341,13 +352,13 @@
       return `<span class="pip ${cls}" title="${esc(tName(tg))}: ${syncLabel(s.slug, tg.id)}">${agentBadge(tg.agent)}</span>`;
     }).join('');
     const e = errCount(s), w = warnCount(s);
-    return `<button class="skill" data-act="open" data-arg="${esc(s.slug)}">
-      <div class="top"><span class="nm">${esc(s.slug)}</span>${s.favorite ? `<span class="fav">${I.starOn}</span>` : ''}</div>
+    return `<button class="skill" id="card-${esc(s.slug)}" data-act="open" data-arg="${esc(s.slug)}">
+      <div class="top"><span class="nm">${esc(s.slug)}</span></div>
       <div class="desc ${s.description ? '' : 'none'}">${esc(s.description || t('설명이 없어요'))}</div>
       <div class="foot">${pips}<span class="gap"></span>
         ${s.tags.slice(0, 2).map(x => `<span class="tag">${esc(x)}</span>`).join('')}
         ${e ? `<span class="tag crit">${t('오류 {n}', { n: e })}</span>` : w ? `<span class="tag warn">${t('경고 {n}', { n: w })}</span>` : ''}
-        ${(healthOf(s.slug) || {}).verdict === 'dead' ? verdictTag(healthOf(s.slug), S.health.config.deadAfterDays) : ''}
+        ${(healthOf(s.slug) || {}).verdict === 'dead' ? verdictTag(healthOf(s.slug)) : ''}
         ${secTag(s.security, s.slug)}
         <span class="tag muted">${ago(s.updated)}</span></div>
     </button>`;
@@ -400,10 +411,14 @@
     if (S.page === 'library') render();
   }
 
-  function tile(id, label, content) {
+  /** 카드 + 오른쪽 위 동작 칸. 별과 체크박스는 같은 높이의 칸 하나에 있고, 안 보일 때도 자리를 지켜요. */
+  function tile(id, label, content, skill) {
+    const fav = skill ? `<button class="fav ${skill.favorite ? 'on' : ''}" id="fav-${esc(id)}" data-act="favToggle" data-arg="${esc(id)}" aria-pressed="${!!skill.favorite}" title="${favLabel(skill.favorite)}" aria-label="${esc(label)}: ${t('즐겨찾기')}">${skill.favorite ? I.starOn : I.star}</button>` : '';
     return `<div class="pick-tile" data-pick="${esc(id)}">${content}
-      <input class="pick-check" type="checkbox" aria-label="${esc(t('{name} 선택', { name: label }))}"/></div>`;
+      <div class="card-acts">${fav}<input class="pick-check" type="checkbox" aria-label="${esc(t('{name} 선택', { name: label }))}"/></div></div>`;
   }
+  const favLabel = on => (on ? t('즐겨찾기 해제') : t('즐겨찾기 추가'));
+  const allFavorite = slugs => slugs.every(x => (skillBy(x) || {}).favorite);
 
   function trashCard(item) {
     const date = new Date(item.at).toLocaleString(S.lang);
@@ -431,7 +446,8 @@
     bar.innerHTML = selected.size ? `<strong>${t('{n}개 선택됨', { n: selected.size })}</strong>
       ${btn('pickAll', t('전체 선택'))}${btn('pickNone', t('선택 해제'))}
       ${inTrash() ? btn('restore', t('복원')) + btn('purge', t('영구 삭제'), { cls: 'danger solid' })
-        : btn('movePicked', t('지우기'), { cls: 'danger solid', icon: 'trash' })}` : '';
+        : btn('favPicked', favLabel(allFavorite([...selected])), { icon: 'star' }) + btn('catPicked', t('카테고리 이동'), { icon: 'folder' })
+          + btn('movePicked', t('지우기'), { cls: 'danger solid', icon: 'trash' })}` : '';
   }
 
   function pick(id, shift) {
@@ -448,8 +464,9 @@
 
   // A primary mouse press on the library page's blank background — header, toolbar gaps,
   // margins, gutters or the empty area around the grid — starts a marquee.
-  // Controls keep their normal clicks, text stays selectable, and a press on a card only
-  // becomes a marquee once it passes the drag threshold (a plain click still opens it).
+  // Controls keep their normal clicks and text stays selectable. A press on a card becomes a
+  // drag once it passes the threshold (a plain click still opens it): the card is carried to a
+  // category chip, or starts a marquee when Shift/Ctrl/⌘ is held or the trash is open.
   // Native file drags never enter this pointer-capture path.
   const MARQUEE_CONTROLS = 'button, a, input, select, textarea, label, [role="button"], [role="link"], [contenteditable="true"], [data-no-marquee]';
   // Text stays selectable only while the press is on the letters themselves; blank space
@@ -478,10 +495,15 @@
   $app.addEventListener('pointerdown', e => {
     suppressClick = false;
     pendingDrag = null;
-    if (e.pointerType !== 'mouse' || e.button !== 0 || drag || S.page !== 'library') return;
+    if (e.pointerType !== 'mouse' || e.button !== 0 || drag || carry || S.page !== 'library') return;
     const main = document.getElementById('main');
     const grid = main && main.querySelector('.pick-grid');
     const target = e.target;
+    const chip = target instanceof Element && target.closest('[data-cat-id]');
+    if (chip) {
+      pendingDrag = { main, pointer: e.pointerId, x: e.clientX, y: e.clientY, chip: chip.dataset.catId };
+      return;
+    }
     if (!grid || !(target instanceof Element) || !main.contains(target)) return;
     // Scrollbar presses stay with the scroll container.
     const mr = main.getBoundingClientRect();
@@ -493,7 +515,7 @@
       // The card itself may start a marquee once dragged past the threshold; its checkbox,
       // security badge and other nested controls keep their own clicks.
       if (ctl && !(ctl.tagName === 'BUTTON' && ctl.classList.contains('skill'))) return;
-      pendingDrag = { main, pointer: e.pointerId, x: e.clientX, y: e.clientY, flip, add };
+      pendingDrag = { main, pointer: e.pointerId, x: e.clientX, y: e.clientY, flip, add, slug: tile.dataset.pick };
       return;
     }
     if (ctl || target.closest('.search, .seg, .card') || overText(target, e.clientX, e.clientY)) return;
@@ -507,8 +529,10 @@
       if (Math.abs(p.x - e.clientX) + Math.abs(p.y - e.clientY) < 4) return;
       pendingDrag = null;
       suppressClick = true;
-      beginDrag(p.main, p.pointer, p.x, p.y, p.flip, p.add);
+      if (p.chip || (!p.flip && !p.add && !inTrash())) beginCarry(p);
+      else beginDrag(p.main, p.pointer, p.x, p.y, p.flip, p.add);
     }
+    if (carry && carry.pointer === e.pointerId) { moveCarry(e.clientX, e.clientY); return; }
     const d = drag;
     if (!d || d.pointer !== e.pointerId) return;
     const x = Math.min(d.x, e.clientX), y = Math.min(d.y, e.clientY);
@@ -541,7 +565,60 @@
     paintSelection();
     if (suppressClick) setTimeout(() => { suppressClick = false; }, 0);
   }
-  // Swallow the click that follows a marquee dragged out of a card.
+
+  // ── 끌어서 카테고리로 옮기기 · 카테고리 순서 바꾸기 ──
+  // 창 위로 떨어지는 파일은 앱(Tauri)이 따로 받아서, HTML5 드래그 대신 포인터로 직접 다뤄요.
+  let carry = null;
+  function beginCarry(p) {
+    const slugs = p.chip ? [] : selected.has(p.slug) ? [...selected] : [p.slug];
+    const label = p.chip ? categoryBy(p.chip).name : slugs.length > 1 ? t('{n}개', { n: slugs.length }) : slugs[0];
+    const ghost = document.createElement('div');
+    ghost.className = 'drag-ghost';
+    ghost.textContent = label;
+    document.body.append(ghost);
+    try { p.main.setPointerCapture(p.pointer); } catch (_) { /* pointer already gone */ }
+    p.main.classList.add('carrying');
+    carry = { main: p.main, pointer: p.pointer, chip: p.chip, slugs, ghost, over: null, after: false, stale: false };
+  }
+  const clearDropMarks = () => { for (const el of $app.querySelectorAll('.drop-on, .ins-before, .ins-after')) el.classList.remove('drop-on', 'ins-before', 'ins-after'); };
+  function moveCarry(x, y) {
+    Object.assign(carry.ghost.style, { left: x + 12 + 'px', top: y + 12 + 'px' });
+    clearDropMarks();
+    const at = document.elementFromPoint(x, y);
+    const el = at && at.closest(carry.chip ? '[data-cat-id]' : '[data-cat-drop]');
+    carry.over = null;
+    if (!el) return;
+    if (carry.chip) {
+      if (el.dataset.catId === carry.chip) return;
+      const r = el.getBoundingClientRect();
+      carry.after = x > r.left + r.width / 2;
+      carry.over = el.dataset.catId;
+      el.classList.add(carry.after ? 'ins-after' : 'ins-before');
+    } else {
+      carry.over = el.dataset.catDrop;
+      el.classList.add('drop-on');
+    }
+  }
+  function endCarry(commit) {
+    const c = carry;
+    if (!c) return;
+    carry = null;
+    c.ghost.remove();
+    clearDropMarks();
+    c.main.classList.remove('carrying');
+    if (c.main.hasPointerCapture(c.pointer)) c.main.releasePointerCapture(c.pointer);
+    setTimeout(() => { suppressClick = false; }, 0);
+    if (c.stale) render();
+    if (!commit || !c.over) return;
+    if (c.chip) {
+      const ids = S.snap.categories.map(x => x.id).filter(id => id !== c.chip);
+      ids.splice(ids.indexOf(c.over) + (c.after ? 1 : 0), 0, c.chip);
+      reorderCategories(ids);
+    } else if (c.over === 'new') editCategory(null, c.slugs);
+    else moveToCategory(c.slugs, c.over === 'none' ? null : c.over);
+  }
+
+  // Swallow the click that follows a drag out of a card.
   $app.addEventListener('click', e => {
     if (!suppressClick) return;
     suppressClick = false;
@@ -550,11 +627,197 @@
   }, true);
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
     $app.addEventListener(type, e => {
+      if (carry && carry.pointer === e.pointerId) endCarry(type === 'pointerup');
       if (drag && drag.pointer === e.pointerId) endDrag(type !== 'pointerup');
       if (pendingDrag && pendingDrag.pointer === e.pointerId) pendingDrag = null;
     });
   }
-  window.addEventListener('blur', () => { pendingDrag = null; endDrag(true); });
+  window.addEventListener('blur', () => { pendingDrag = null; endCarry(false); endDrag(true); closeMenu(); });
+
+  // ───────────────────────── 메뉴 (우클릭 · 카테고리 고르기) ─────────────────────────
+  let menu = null, menuClosed = null;
+  /** `items`: { label, icon, dot, on, danger, disabled, run } 또는 'sep' 또는 { head }. `at`: 좌표 또는 기준 요소. */
+  function openMenu(items, at, key) {
+    // 연 버튼을 다시 누르면 (pointerdown에서 이미 닫혔으니) 그대로 닫아 둬요.
+    if (key && menuClosed === key) { menuClosed = null; return; }
+    menu = { items, at, key, back: menu ? menu.back : (document.activeElement || {}).id };
+    const checks = items.some(x => x.on != null);
+    $menu.innerHTML = items.map((x, i) => x === 'sep' ? '<div class="sep" role="separator"></div>'
+      : x.head ? `<div class="head">${esc(x.head)}</div>`
+        : `<button class="mi ${x.danger ? 'danger' : ''}" role="${checks && x.on != null ? 'menuitemradio' : 'menuitem'}" ${x.on != null ? `aria-checked="${!!x.on}"` : ''} data-mi="${i}" tabindex="-1" ${x.disabled ? 'disabled' : ''}>
+          ${checks ? `<span class="ck">${x.on ? I.check : x.icon ? I[x.icon] : ''}</span>` : x.icon ? I[x.icon] : ''}${x.dot || ''}<span class="l">${esc(x.label)}</span></button>`).join('');
+    $menu.hidden = false;
+    $menu.scrollTop = 0;
+    const w = $menu.offsetWidth, h = $menu.offsetHeight, m = 8;
+    const r = at instanceof Element ? at.getBoundingClientRect() : { left: at.x, top: at.y, bottom: at.y };
+    const gap = at instanceof Element ? 4 : 0;
+    const top = r.bottom + gap + h <= innerHeight - m ? r.bottom + gap : Math.max(m, r.top - gap - h);
+    Object.assign($menu.style, { left: Math.max(m, Math.min(r.left, innerWidth - w - m)) + 'px', top: top + 'px' });
+    $menu.focus({ preventScroll: true });
+  }
+  function closeMenu() {
+    if (!menu) return;
+    const back = $menu.contains(document.activeElement) && document.getElementById(menu.back);
+    menu = null;
+    $menu.hidden = true;
+    $menu.innerHTML = '';
+    if (back) back.focus({ preventScroll: true });
+  }
+  function menuKey(e) {
+    const list = [...$menu.querySelectorAll('.mi:not([disabled])')];
+    const i = list.indexOf(document.activeElement);
+    const to = { ArrowDown: (i + 1) % list.length, ArrowUp: i <= 0 ? list.length - 1 : i - 1, Home: 0, End: list.length - 1 }[e.key];
+    if (to != null) { e.preventDefault(); list[to].focus(); return; }
+    if (e.key === 'Enter' || e.key === ' ') return;
+    e.preventDefault();
+    if (e.key === 'Escape' || e.key === 'Tab') closeMenu();
+  }
+  $menu.addEventListener('click', e => {
+    const el = e.target.closest('[data-mi]');
+    if (!el || !menu) return;
+    e.stopPropagation();
+    const item = menu.items[el.dataset.mi];
+    if (!item.keep) closeMenu();
+    item.run();
+  });
+  document.addEventListener('pointerdown', e => {
+    menuClosed = null;
+    if (menu && !$menu.contains(e.target)) { menuClosed = menu.key || null; closeMenu(); }
+  }, true);
+  document.addEventListener('wheel', e => { if (menu && !$menu.contains(e.target)) closeMenu(); }, { capture: true, passive: true });
+  window.addEventListener('resize', () => closeMenu());
+
+  $app.addEventListener('contextmenu', e => {
+    if (S.page !== 'library' || inTrash() || !(e.target instanceof Element)) return;
+    const card = e.target.closest('.pick-tile'), chip = e.target.closest('[data-cat-id]');
+    if (!card && !chip) return;
+    e.preventDefault();
+    pendingDrag = null;
+    // 키보드(메뉴 키)로 열면 좌표가 없어서 카드 아래에 열어요.
+    const at = e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : card || chip;
+    if (chip) categoryMenu(chip.dataset.catId, at);
+    else cardMenu(card.dataset.pick, at);
+  });
+
+  /** 고른 카드 위에서 열면 고른 것 전부, 아니면 그 카드 하나에 적용해요. */
+  function cardMenu(slug, at) {
+    const many = selected.has(slug) && selected.size > 1;
+    const slugs = many ? [...selected] : [slug];
+    const s = skillBy(slug);
+    if (!s) return;
+    openMenu([
+      ...(many ? [{ head: t('{n}개 선택됨', { n: slugs.length }) }] : []),
+      { label: favLabel(allFavorite(slugs)), icon: allFavorite(slugs) ? 'starOn' : 'star', run: () => toggleFavorite(slugs) },
+      { label: s.category && !many ? t('카테고리 변경…') : t('카테고리 지정…'), icon: 'folder', keep: true, run: () => pickCategory(slugs, at) },
+      { label: selected.has(slug) ? t('선택 해제') : t('선택'), icon: 'check', run: () => (many ? A.pickNone() : pick(slug)) },
+      'sep',
+      { label: t('휴지통으로 이동'), icon: 'trash', danger: true, run: () => applyTrash('move', slugs) },
+    ], at);
+  }
+
+  // ───────────────────────── 즐겨찾기 · 카테고리 ─────────────────────────
+  /** 하나라도 즐겨찾기가 아니면 모두 켜고, 모두 켜져 있으면 모두 꺼요. */
+  async function toggleFavorite(slugs) {
+    const favorite = !allFavorite(slugs);
+    // 누르는 즉시 별이 바뀌게 화면부터 고치고, 저장에 실패하면 되돌려요.
+    const before = S.snap;
+    S.snap = Object.assign({}, before, { skills: before.skills.map(s => (slugs.includes(s.slug) ? Object.assign({}, s, { favorite }) : s)) });
+    const mine = S.snap;
+    render();
+    const r = await run(() => call('skills_favorite', { slugs, favorite }));
+    if (r) S.snap = r;
+    else if (S.snap === mine) S.snap = before;
+    render();
+  }
+
+  async function moveToCategory(slugs, category) {
+    const move = slugs.filter(x => ((skillBy(x) || {}).category || null) !== category);
+    if (!move.length) return;
+    const r = await run(() => call('skills_category', { slugs: move, category }));
+    if (!r) return;
+    S.snap = r;
+    render();
+    const name = category ? categoryBy(category).name : t('미분류');
+    toast(t('{n}개를 {name}(으)로 옮겼어요', { n: move.length, name }));
+  }
+
+  function pickCategory(slugs, at, key) {
+    const now = new Set(slugs.map(x => (skillBy(x) || {}).category || null));
+    const only = id => now.size === 1 && now.has(id);
+    // 색을 쓰는 카테고리가 있으면 색 없는 줄도 점 자리를 비워서 글자를 맞춰요.
+    const dot = c => catDot(c) || (S.snap.categories.some(x => x.color) ? '<i class="dot"></i>' : '');
+    openMenu([
+      { label: t('미분류'), dot: dot(null), on: only(null), run: () => moveToCategory(slugs, null) },
+      ...S.snap.categories.map(c => ({ label: c.name, dot: dot(c), on: only(c.id), run: () => moveToCategory(slugs, c.id) })),
+      'sep',
+      { label: t('새 카테고리'), icon: 'plus', dot: dot(null), run: () => editCategory(null, slugs) },
+    ], at, key);
+  }
+
+  function categoryMenu(id, at, key) {
+    const ids = S.snap.categories.map(c => c.id), i = ids.indexOf(id);
+    if (i < 0) return;
+    const shift = d => () => { const next = ids.filter(x => x !== id); next.splice(i + d, 0, id); reorderCategories(next); };
+    openMenu([
+      { label: t('이름·색 바꾸기'), icon: 'edit', run: () => editCategory(id) },
+      { label: t('앞으로 옮기기'), icon: 'left', disabled: i === 0, run: shift(-1) },
+      { label: t('뒤로 옮기기'), icon: 'right', disabled: i === ids.length - 1, run: shift(1) },
+      'sep',
+      { label: t('카테고리 삭제'), icon: 'trash', danger: true, run: () => deleteCategory(id) },
+    ], at, key);
+  }
+
+  const CAT_COLORS = ['', '#E07A6B', '#E0A458', '#8DB36B', '#5FB3B3', '#6C9BD9', '#A98BD6'];
+  /** 만들거나(`id` 없음) 이름·색을 바꿔요. `slugs`가 있으면 만든 카테고리로 바로 옮겨요. */
+  async function editCategory(id, slugs = []) {
+    const c = id ? categoryBy(id) : { name: '', color: '' };
+    if (!c) return;
+    let value = c.name, color = c.color || '';
+    for (;;) {
+      const r = await ask({ title: id ? t('카테고리 바꾸기') : t('새 카테고리'), input: { value, placeholder: t('카테고리 이름'), plain: true, max: 24 }, colors: { options: CAT_COLORS.includes(color) ? CAT_COLORS : [...CAT_COLORS, color], value: color }, ok: id ? t('저장') : t('만들기') });
+      if (r !== 'ok') return;
+      value = S.lastInput; color = S.lastColor;
+      // 이름이 비었거나 겹치면 이유를 알려주고, 적던 것을 그대로 두고 다시 물어봐요.
+      const saved = await run(() => call('category_save', { id, name: value, color: color || null }));
+      if (!saved) continue;
+      S.snap = saved.snapshot;
+      render();
+      if (slugs.length) await moveToCategory(slugs, saved.id);
+      return;
+    }
+  }
+
+  async function deleteCategory(id) {
+    const c = categoryBy(id);
+    if (!c) return;
+    const n = S.snap.skills.filter(s => s.category === id).length;
+    // 비어 있으면 잃을 게 없으니 묻지 않아요.
+    if (n && (await ask({ title: t('‘{name}’ 카테고리를 삭제할까요?', { name: c.name }), msg: t('안에 있는 스킬 {n}개는 지우지 않고 미분류로 옮겨요.', { n }), ok: t('카테고리 삭제'), danger: true, focusCancel: true })) !== 'ok') return;
+    const r = await run(() => call('category_delete', { id }));
+    if (!r) return;
+    if (S.cat === id) S.cat = null;
+    S.snap = r;
+    render();
+    toast(t('카테고리를 삭제했어요'));
+  }
+
+  async function reorderCategories(ids) {
+    const r = await run(() => call('category_reorder', { ids }));
+    if (r) { S.snap = r; render(); }
+  }
+
+  /** 상태 탭 바로 아래 한 줄. 칩에 카드를 떨어뜨리면 그 카테고리로 옮겨요. */
+  function categoryBar(list) {
+    const n = {};
+    for (const s of list) n[s.category || 'none'] = (n[s.category || 'none'] || 0) + 1;
+    const chip = (v, label, count, attrs = '', dot = '') =>
+      `<button class="chip ${(S.cat || '') === v ? 'on' : ''}" data-act="catFilter" data-arg="${esc(v)}" aria-pressed="${(S.cat || '') === v}" ${attrs}>${dot}${esc(label)}<span class="n">${count || 0}</span></button>`;
+    return `<div class="cat-bar" role="group" aria-label="${t('카테고리')}">
+      ${chip('', t('전체'), list.length)}${chip('none', t('미분류'), n.none, 'data-cat-drop="none"')}
+      ${S.snap.categories.map(c => chip(c.id, c.name, n[c.id], `id="cat-${esc(c.id)}" data-cat-id="${esc(c.id)}" data-cat-drop="${esc(c.id)}"`, catDot(c))
+        + (S.cat === c.id ? `<button class="chip more" data-act="catMenu" data-arg="${esc(c.id)}" title="${t('카테고리 편집')}" aria-label="${t('카테고리 편집')}">${I.more}</button>` : '')).join('')}
+      <button class="chip add" data-act="catNew" data-cat-drop="new">${I.plus}${t('새 카테고리')}</button></div>`;
+  }
 
   async function applyTrash(action, ids, detail = false) {
     if (trashBusy || !ids.length) return;
@@ -593,7 +856,9 @@
   }
 
   function pageLibrary() {
-    const list = inTrash() ? [] : filtered();
+    if (S.cat && S.cat !== 'none' && !categoryBy(S.cat)) S.cat = null;
+    const base = inTrash() ? [] : matching();
+    const list = filtered(base);
     const tags = [...new Set(S.snap.skills.flatMap(s => s.tags))].sort();
     const total = S.snap.skills.length;
     const body = inTrash()
@@ -602,7 +867,7 @@
       : !total
       ? `<div class="card"><div class="empty"><b>${t('아직 스킬이 없어요')}</b>${t('폴더·파일(ZIP·.md)·링크에서 가져오거나, 설치 위치에 있는 스킬을 가져와 보세요.')}<br/>${t('스킬 폴더나 ZIP, .md 파일을 이 창에 끌어다 놓아도 돼요.')}
           <div class="btns">${importGroup()}</div></div></div>`
-      : list.length ? `<div class="grid-cards pick-grid">${list.map(s => tile(s.slug, s.slug, skillCard(s))).join('')}</div>`
+      : list.length ? `<div class="grid-cards pick-grid">${list.map(s => tile(s.slug, s.slug, skillCard(s), s)).join('')}</div>`
         : `<div class="card"><div class="empty"><b>${t('찾는 스킬이 없어요')}</b>${t('검색어나 필터를 바꿔 보세요.')}</div></div>`;
     return `<div class="page">
       <div class="page-head"><div class="t"><h1>${t('라이브러리')}</h1><p>${t('스킬 원본을 모아 두는 곳이에요. 여기서 고치고, 필요한 곳에 설치해요.')}</p></div>
@@ -613,6 +878,7 @@
         ${seg('filter', [['all', t('전체')], ['installed', t('설치됨')], ['none', t('설치 안 됨')], ['updates', t('할 일')], ['issues', t('문제')], ['trash', t('휴지통 ({n})', { n: S.trash.length })]], S.filter)}
         <span class="gap"></span>${inTrash() ? btn('emptyTrash', t('휴지통 비우기'), { cls: 'danger', disabled: !S.trash.length }) : seg('sort', [['name', t('이름순')], ['updated', t('최근 수정')]], S.settings.sort)}
       </div>
+      ${!inTrash() && total ? categoryBar(base) : ''}
       ${!inTrash() && tags.length ? `<div class="chips toolbar">${tags.map(x => `<button class="chip ${S.tag === x ? 'on' : ''}" data-act="tagFilter" data-arg="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
       ${body}
       <div id="pick-bar" data-no-marquee hidden></div>
@@ -658,7 +924,7 @@
       ${ts.length ? '' : `<div class="spacer"></div><div class="note">${t('켜진 설치 위치가 없어요. 설치 위치에서 켜 주세요.')}</div>`}
       <div class="spacer"></div>
       <div class="grid2 fit-tbl">
-        <div class="card"><h2>${t('검사')}</h2>${issues}</div>
+        <div class="card"><h2>${t('검사')}</h2>${issues}${verdictWhy(s.slug)}</div>
         <div class="card"><div class="rows">
           ${row(t('즐겨찾기'), '', sw(`data-fav="${esc(s.slug)}" aria-label="${t('즐겨찾기')}"`, s.favorite))}
           <div class="row"><div class="lb">${t('태그')}<small>${s.tags.length ? '' : t('분류할 이름을 붙여요')}</small>
@@ -724,13 +990,18 @@
       <span class="note">${t('스크립트·참고 문서·템플릿을 함께 넣을 수 있어요. 본문에서 상대 경로로 링크하세요.')}</span></div>`;
   }
 
+  function catChip(s) {
+    const c = s.category && categoryBy(s.category);
+    return `<button class="chip" id="cat-chip" data-act="catPick" data-arg="${esc(s.slug)}" title="${t('카테고리 변경…')}">${catDot(c)}${c ? esc(c.name) : t('미분류')}${I.down}</button>`;
+  }
+
   function pageSkill() {
     const s = skillBy(S.slug);
     if (!s) return `<div class="page"><button class="back" data-act="goto" data-arg="library">${I.back}${t('라이브러리')}</button><div class="card"><div class="empty"><b>${t('스킬을 찾지 못했어요')}</b>${t('지워졌거나 이름이 바뀌었어요.')}</div></div></div>`;
     const tab = S.tab === 'edit' ? tabEdit() : S.tab === 'files' ? tabFiles() : tabInstall(s);
     return `<div class="page">
       <button class="back" data-act="goto" data-arg="library">${I.back}${t('라이브러리')}</button>
-      <div class="page-head"><div class="t"><h1 class="mono">${esc(s.slug)}</h1><p>${esc(s.description || t('설명이 없어요'))}</p></div>
+      <div class="page-head"><div class="t"><div class="h1-line"><h1 class="mono">${esc(s.slug)}</h1>${catChip(s)}</div><p>${esc(s.description || t('설명이 없어요'))}</p></div>
         <div class="actions">${btn('shareSkill', '', { cls: 'icon', icon: 'share', arg: s.slug, title: t('이 스킬 공유') })}${btn('openSkillDir', '', { cls: 'icon', icon: 'folder', arg: s.slug, title: t('폴더 열기') })}${btn('duplicate', '', { cls: 'icon', icon: 'copy', arg: s.slug, title: t('복제') })}${btn('archiveSkill', '', { cls: 'icon', icon: 'archive', arg: s.slug, title: t('보관 — 지우지 않고 보관함으로 옮겨요') })}${btn('deleteSkill', '', { cls: 'icon danger', icon: 'trash', arg: s.slug, title: t('라이브러리에서 지우기') })}${btn('exportZip', t('ZIP 내보내기'), { icon: 'zip', arg: s.slug })}</div></div>
       ${healthLine(s.slug)}${secLine(s)}
       <div class="toolbar">${seg('tab', [['install', t('설치')], ['edit', t('편집') + (S.draft && S.draft.dirty ? ' •' : '')], ['files', t('파일 {n}', { n: s.files })]], S.tab)}</div>
@@ -851,7 +1122,7 @@
       <h2>${t('창 안 단축키')}</h2>
       <div class="card"><div class="rows">
         ${row(t('검색'), '', `<kbd>/</kbd> <kbd>${mk('F')}</kbd>`)}
-        ${row(t('새 스킬'), '', `<kbd>${mk('N')}</kbd>`)}
+        ${row(t('링크·코드 가져오기'), '', `<kbd>${mk('N')}</kbd>`)}
         ${row(t('저장 (편집 중)'), '', `<kbd>${mk('S')}</kbd>`)}
         ${row(t('뒤로 · 닫기'), '', '<kbd>Esc</kbd>')}
       </div></div>
@@ -920,10 +1191,37 @@
     agentNotMeasured: t('로그를 읽는 에이전트(Claude Code)에는 설치돼 있지 않아요'),
     shortLogs: t('남아 있는 로그가 너무 짧아요'),
   });
-  function verdictTag(x, days) {
+  /** 판정 근거 하나 → { text: 실제 값, limit: 기준 }. 판단은 Rust core의 health::judge가 하고, 여기서는 문장만 만들어요. */
+  function reasonParts(x, r) {
+    const n = r.actual, d = r.limit, h = S.health;
+    switch (r.code) {
+      case 'lastUsed': return {
+        text: n == null ? t('읽은 로그 {n}일치에 발동 기록 없음', { n: Math.min(h.usage.coverageDays || 0, Math.max(h.windows[1], h.config.deadAfterDays)) })
+          : n === 0 ? t('마지막 발동 오늘') : t('마지막 발동 {n}일 전', { n }),
+        limit: x.verdict === 'active' ? t('{d}일 이내', { d }) : t('{d}일 이상', { d }),
+      };
+      case 'uses': return { text: t('최근 {d}일 발동 {n}회', { d, n }), limit: x.verdict === 'active' ? t('1회 이상') : t('0회') };
+      case 'measuredInstalls': return { text: t('발동을 셀 수 있는 에이전트에 설치 {n}곳', { n }), limit: t('{n}곳 이상', { n: d }) };
+      case 'installs': return { text: t('켜진 설치 위치에 설치 {n}곳', { n }), limit: t('{n}곳 이상', { n: d }) };
+      case 'age': return { text: n == null ? t('들어온 때를 몰라 오래된 스킬로 봄') : t('추가·설치한 지 {n}일', { n }), limit: t('{d}일 이상', { d }) };
+      case 'logDays': return { text: n == null ? t('에이전트 로그 없음') : t('남아 있는 로그 {n}일치', { n }), limit: t('{d}일치 이상', { d }) };
+      default: return { text: t('에이전트 로그를 읽지 못했어요'), limit: '' };
+    }
+  }
+  const reasonLine = (x, r) => { const p = reasonParts(x, r); return p.limit ? t('{actual} (기준: {limit})', { actual: p.text, limit: p.limit }) : p.text; };
+  /** 상세 화면 검사 칸: 판정과 그 근거를 실제 값 · 기준으로 나란히. */
+  function verdictWhy(slug) {
+    const x = healthOf(slug);
+    if (!x || !x.reasons.length) return '';
+    return `<div class="why"><div class="why-h">${t('사용 판정')} ${verdictTag(x)}</div>
+      <table><thead><tr><th>${t('실제 값')}</th><th>${t('판정 기준')}</th></tr></thead><tbody>${x.reasons.map(r => { const p = reasonParts(x, r); return `<tr><td>${esc(p.text)}</td><td>${esc(p.limit) || '—'}</td></tr>`; }).join('')}</tbody></table>
+      ${x.verdict === 'dead' ? `<div class="note">${t('기준을 모두 채워서 죽은 스킬로 봤어요. 기간은 스킬 건강에서 바꿀 수 있어요.')}</div>` : ''}</div>`;
+  }
+  function verdictTag(x) {
+    const days = S.health.config.deadAfterDays;
     switch (x.verdict) {
       case 'active': return `<span class="tag ok">${t('쓰는 중')}</span>`;
-      case 'dead': return `<span class="tag crit" title="${esc(t('설치돼 있는데 {d}일 동안 한 번도 안 불렸어요', { d: days }))}">${t('{x}죽은 스킬', { x: '' })}</span>`; // {x}: 영어에서 머리글("Dead skills")과 태그("Dead")를 다르게 쓰려고 키를 나눴어요
+      case 'dead': return `<span class="tag crit" title="${esc(x.reasons.slice(0, 2).map(r => reasonLine(x, r)).join('\n'))}">${t('{x}죽은 스킬', { x: '' })}</span>`; // {x}: 영어에서 머리글("Dead skills")과 태그("Dead")를 다르게 쓰려고 키를 나눴어요
       case 'tooNew': return `<span class="tag muted" title="${esc(t('만들거나 설치한 지 {d}일이 안 돼서 아직 판단하지 않아요', { d: days }))}">${t('새 스킬 · 판단 전')}</span>`;
       case 'unmeasured': return `<span class="tag muted" title="${esc(WHY()[x.unmeasured] || '')}">${t('측정 안 됨')}</span>`;
       default: return `<span class="tag muted">${t('설치 안 됨')}</span>`;
@@ -969,9 +1267,10 @@
     if (x.uses30 == null) parts.push(t('발동 횟수 측정 안 됨'));
     else {
       parts.push(t('최근 {d}일 {n}회', { d, n: x.uses30 }));
-      parts.push(x.lastUsed ? t('마지막 발동 {when}', { when: ago(x.lastUsed) }) : t('최근 {d}일 발동 기록 없음', { d: Math.max(h.windows[1], h.config.deadAfterDays) }));
+      if (x.verdict === 'dead') parts.push(`<b>${esc(reasonLine(x, x.reasons[0]))}</b>`);
+      else parts.push(x.lastUsed ? t('마지막 발동 {when}', { when: ago(x.lastUsed) }) : t('최근 {d}일 발동 기록 없음', { d: Math.max(h.windows[1], h.config.deadAfterDays) }));
     }
-    return `<div class="hline">${I.pulse}<span>${parts.join(' · ')}</span>${verdictTag(x, h.config.deadAfterDays)}${x.bloated ? `<span class="tag warn">${t('압축 후보')}</span>` : ''}</div>`;
+    return `<div class="hline">${I.pulse}<span>${parts.join(' · ')}</span>${verdictTag(x)}${x.bloated ? `<span class="tag warn">${t('압축 후보')}</span>` : ''}</div>`;
   }
 
   const H_SORT = {
@@ -1047,7 +1346,7 @@
         <td class="r num">${usesCell(x.uses30)}</td>
         <td class="r num">${usesCell(x.uses90)}</td>
         <td>${x.lastUsed ? ago(x.lastUsed) : naCell()}</td>
-        <td>${verdictTag(x, cfg.deadAfterDays)}</td>
+        <td>${verdictTag(x)}</td>
         <td class="r">${btn('archiveSkill', t('보관'), { cls: x.verdict === 'dead' ? 'sm primary' : 'sm ghost', icon: 'archive', arg: x.slug, title: t('지우지 않고 보관함으로 옮겨요') })}</td></tr>`).join('');
 
     const tgRows = h.targets.map(tc => {
@@ -1359,7 +1658,8 @@
     return `<div class="modal-back" data-act="modalBack"><div class="modal${m.releaseBody ? ' releases' : ''}" role="dialog" aria-modal="true">
       <h3>${esc(m.title)}</h3>${m.releaseBody ? `<div class="release-body">${m.releaseBody}</div>` : ''}${m.msg ? `<p>${m.msg}</p>` : ''}
       ${m.warn ? `<div class="warn">${I.alert}<span>${m.warn}</span></div>` : ''}
-      ${m.input ? `<input class="inp wide mono" id="modal-input" data-model="modal.input.value" value="${esc(m.input.value)}" placeholder="${esc(m.input.placeholder || '')}" autocomplete="off" spellcheck="false"/>` : ''}
+      ${m.input ? `<input class="inp wide ${m.input.plain ? '' : 'mono'}" id="modal-input" data-model="modal.input.value" value="${esc(m.input.value)}" ${m.input.max ? `maxlength="${m.input.max}"` : ''} placeholder="${esc(m.input.placeholder || '')}" autocomplete="off" spellcheck="false"/>` : ''}
+      ${m.colors ? `<div class="colors" role="group" aria-label="${t('색')}">${m.colors.options.map(c => `<button class="color ${c === m.colors.value ? 'on' : ''} ${c ? '' : 'none'}" data-act="modalColor" data-arg="${esc(c)}" aria-pressed="${c === m.colors.value}" title="${c ? esc(c) : t('색 없음')}" aria-label="${c ? esc(c) : t('색 없음')}">${c ? `<i style="background:${esc(c)}"></i>` : '<i></i>'}</button>`).join('')}</div>` : ''}
       ${m.examples ? `<div class="chips ex">${m.examples.map(x => `<button class="chip" data-act="modalExample" data-arg="${esc(x)}">${esc(x.replace('https://github.com/', ''))}</button>`).join('')}</div>` : ''}
       ${m.seg ? seg('modalSeg', m.seg.options, m.seg.value) : ''}
       ${m.chips ? `<div class="chips">${m.chips.options.map(([v, l]) => `<button class="chip ${m.chips.value.includes(v) ? 'on' : ''}" data-act="modalChip" data-arg="${esc(v)}">${agentBadge(v)}${esc(l)}</button>`).join('')}</div>` : ''}
@@ -1374,6 +1674,7 @@
       S.modal = Object.assign({}, opts, { resolve });
       S.lastInput = opts.input ? opts.input.value : '';
       S.lastSeg = opts.seg ? opts.seg.value : '';
+      S.lastColor = opts.colors ? opts.colors.value : '';
       S.lastChips = opts.chips ? opts.chips.value.slice() : [];
       renderModal();
       setTimeout(() => {
@@ -1413,6 +1714,8 @@
 
   function render() {
     if (!S.settings || !S.snap) return;
+    // 끄는 중에 다시 그리면 손에서 놓쳐요. 놓은 뒤에 그려요.
+    if (carry) { carry.stale = true; return; }
     pendingDrag = null;
     if (drag) endDrag(false);
     const main = document.getElementById('main');
@@ -2327,6 +2630,14 @@
     pickAll: () => { selected = new Set(tiles().map(c => c.dataset.pick)); paintSelection(); },
     pickNone: () => { selected.clear(); anchor = null; paintSelection(); },
     movePicked: () => applyTrash('move', [...selected]),
+    favToggle: el => toggleFavorite([el.dataset.arg]),
+    favPicked: () => toggleFavorite([...selected]),
+    catPicked: el => pickCategory([...selected], el, 'picked'),
+    catPick: el => pickCategory([el.dataset.arg], el, 'detail'),
+    catFilter: el => { S.cat = el.dataset.arg || null; render(); },
+    catMenu: el => categoryMenu(el.dataset.arg, el, 'cat'),
+    catNew: () => editCategory(null),
+    modalColor: el => { const m = S.modal; if (!m || !m.colors) return; m.colors.value = S.lastColor = el.dataset.arg; renderModal(); document.getElementById('modal-input')?.focus(); },
     restore: el => applyTrash('restore', el.dataset.arg ? [el.dataset.arg] : [...selected]),
     purge: el => applyTrash('purge', el.dataset.arg ? [el.dataset.arg] : [...selected]),
     emptyTrash: () => applyTrash('purge', S.trash.map(item => item.id)),
@@ -2624,7 +2935,7 @@
       const targets = S.settings.targets.map(x => x.id === el.dataset.targetOn ? Object.assign({}, x, { enabled: el.checked }) : x);
       setSettings({ targets });
     } else if (el.dataset.fav) {
-      run(async () => { const r = await call('skill_meta', { slug: el.dataset.fav, favorite: el.checked }); S.snap = r; render(); });
+      toggleFavorite([el.dataset.fav]);
     }
   });
 
@@ -2634,6 +2945,15 @@
       if (e.key === 'Escape') { recEnd(false); return; }
       const accel = accelFromEvent(e, S.platform);
       if (accel) recEnd(true, accel);
+      return;
+    }
+    if (menu) { menuKey(e); return; }
+    // 어디서든 검색 단축키. 보통은 OS가 먼저 받아서(hotkeys.rs) 여기까지 오지 않고, 등록에 실패했을 때도 창 안에서는 되게 해요.
+    // 키 자리로 비교하고 조합 중인지는 보지 않아서, 한글 입력 상태에서도 똑같이 동작해요.
+    const dialog = S.modal || S.sec || S.diff || S.share || S.bulk || S.backup;
+    if (!dialog && S.settings && S.settings.hotkeyEnabled && accelMatches(e, S.settings.hotkey, S.platform)) {
+      e.preventDefault();
+      if (!e.repeat) focusSearch();
       return;
     }
     if (e.isComposing) return;
@@ -2666,18 +2986,18 @@
       if (e.key === 'Escape') { e.preventDefault(); closeBackup(); }
       return;
     }
-    if (e.key === 'Escape' && (drag || selected.size)) {
+    if (e.key === 'Escape' && (carry || drag || selected.size)) {
       pendingDrag = null;
-      if (drag) endDrag(true); else A.pickNone();
+      if (carry) endCarry(false); else if (drag) endDrag(true); else A.pickNone();
       return;
     }
-    if (mod && e.key.toLowerCase() === 's') {
+    if (mod && letterKey(e, 's')) {
       e.preventDefault();
       if (S.file) saveFile(); else if (S.draft && S.draft.dirty) saveDraft();
       return;
     }
-    if (mod && e.key.toLowerCase() === 'n') { e.preventDefault(); A.createOpen(); return; }
-    if ((mod && e.key.toLowerCase() === 'f') || (!inField && e.key === '/')) { e.preventDefault(); focusSearch(); return; }
+    if (mod && letterKey(e, 'n')) { e.preventDefault(); if (!e.repeat) importAny(); return; }
+    if ((mod && letterKey(e, 'f')) || (!inField && e.key === '/')) { e.preventDefault(); focusSearch(); return; }
     if (e.target.id === 'tag-input' && e.key === 'Enter') {
       e.preventDefault();
       const v = S.tagInput.trim();

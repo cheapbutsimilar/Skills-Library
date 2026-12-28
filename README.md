@@ -159,7 +159,7 @@ When a new version is available, the app shows its release notes before anything
 
 ## Features
 
-- **Library** — collect skills (folders containing a `SKILL.md`) and organize them with search, tags and favorites.
+- **Library** — collect skills (folders containing a `SKILL.md`) and organize them with search, tags, favorites and your own categories.
 - **Install everywhere** — install, update or remove a skill for Claude Code, Codex, Gemini CLI, Grok Build, Antigravity,
   Cursor, Windsurf and any project folder — one location at a time, or **all enabled agents in one click**.
   It goes the other way too: pick **one location and install the whole library** with **Install everything to an agent**
@@ -181,7 +181,7 @@ When a new version is available, the app shows its release notes before anything
   and a link. On another computer, paste either one into **Import** and the same skills land in that library — validation and
   duplicate handling work exactly like a ZIP import. Bundles hold up to 2 MB and expire after 30 days.
 - **JSON backup** — **Export › JSON** saves the picked skills (or all of them) to one local `.json` file with SHA-256 checksums; known token formats and your home folder path are redacted. **Import › JSON** verifies the file, scans every skill, and previews conflicts (**Skip / Overwrite / Keep both**) before anything changes.
-- **New skill** — press <kbd>Ctrl+N</kbd> (<kbd>⌘N</kbd> on macOS) to start a blank skill; the shortcut hint stays at the bottom of the sidebar.
+- **New skill** — **New skill +** at the bottom of the sidebar starts a blank skill. <kbd>Ctrl+N</kbd> (<kbd>⌘N</kbd> on macOS) opens **Import → Link or code**.
 - **Edit** — edit with a form (name · description · body) or the raw `SKILL.md`, plus bundled scripts and reference files.
   Rules (64-char lowercase-hyphen names, 1024-char descriptions, no XML tags …) are checked live as you type.
 - **Claude app** — claude.ai and Claude desktop have no skills folder, so you upload a ZIP. One click builds it, and the app
@@ -189,7 +189,7 @@ When a new version is available, the app shows its release notes before anything
 - **Clean up** — for skills with the same name but different content, pick one version to keep everywhere; skills in the
   legacy Codex location (`~/.codex/skills`) move to the current one (`~/.agents/skills`). Nothing is merged, replaced versions go to the trash.
 - **Safe by default** — anything deleted or overwritten is moved to a trash folder, so mistakes can be undone.
-- **Search anywhere** — <kbd>Ctrl+Alt+K</kbd> (<kbd>⌥⌘K</kbd> on macOS) opens the window with the search box focused. The app lives in the tray and tells you about new skills.
+- **Search anywhere** — <kbd>Shift+Alt+F</kbd> (<kbd>⌥⇧F</kbd> on macOS) opens the window with the search box focused. The app lives in the tray and tells you about new skills.
 - **English and Korean** — follows your OS language, switchable under **General › Language**.
 
 ### Screens
@@ -256,7 +256,8 @@ When a new version is available, the app shows its release notes before anything
 
 <p align="center"><img src="docs/assets/library-multi-trash.gif" width="860" alt="Drag a purple selection box across four skill cards, confirm &quot;Move 4 skill(s) to the trash?&quot;, then open Trash (4) and press Restore on one skill" /></p>
 
-- **Drag a box or tick cards** — drag from any blank spot on the library page (header, toolbar gaps, margins, gutters) to select every card the box touches; dragging across a card by more than 4 px starts the same box, while a plain click still opens the card (hold Shift to add, Ctrl/⌘ to toggle).
+- **Drag a box or tick cards** — drag from any blank spot on the library page (header, toolbar gaps, margins, gutters) to select every card the box touches; a plain click still opens a card. Hold Shift to add or Ctrl/⌘ to toggle; with either held, a drag that starts on a card draws the same box.
+- **Favorites and categories** — hover a card and click ☆, or right-click it for favorite, category, select and move to trash. Create categories in the bar under the filter tabs, then sort skills into them by dragging cards onto a category, from the right-click menu, or in bulk from the selection bar. The category filter combines with the tabs, the search and tags. Deleting a category keeps its skills and makes them uncategorized. JSON backups do not include categories.
   You can also tick the checkbox on a card, or Shift-click for a range. While a selection is active, a plain click toggles a card instead of opening it.
 - **Pick bar** — shows **n selected · Select all · Clear selection · Delete** at the bottom of the library.
 - **Confirmed bulk delete** — **Delete** asks *“Move n skill(s) to the trash?”* with the skill names listed, and an optional checkbox to also remove unmodified installed copies from enabled apps.
@@ -327,7 +328,7 @@ If your paths differ, use **Locations › Change path**. **Add project** lets yo
   If there are no logs, or they cannot be read, the count is shown as **not measured** — which is not the same as 0.
   Only Claude Code logs are read for now; a skill installed only in other agents is also *not measured*.
   Claude Code deletes old logs, so the 90-day number only covers what is still on disk (the page shows how many days that is).
-- **Dead skills** — installed in an enabled location, older than the window, and never invoked in it (30 days by default; 60 or 90 selectable).
+- **Dead skills** — installed in an enabled location, older than the window, and never invoked in it (30 days by default; 60 or 90 selectable). The badge tooltip and the skill page show why, with the actual value next to the threshold.
   The overview shows the summary: context per session (est.) · invocations in the last 30 days · dead skills · tokens saved by archiving them.
 - **Archive in one click, restore any time** — archiving *moves* a skill to `_archive/<name>/` inside the library folder; nothing is deleted.
   Installed copies that this app installed and that were not edited since go to the trash; copies edited in place are left alone

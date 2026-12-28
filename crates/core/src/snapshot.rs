@@ -1,7 +1,7 @@
 //! 화면에 보여줄 전체 상태(스냅샷)를 만들어요.
 
 use crate::cleanup::{LEGACY_FROM, LEGACY_TO};
-use crate::library::{LibSkill, Library};
+use crate::library::{Category, LibSkill, Library};
 use crate::sync::{self, export_status, status, Drift, Manifest, Side, Status};
 use crate::targets::{self, Agent, Env, Found, Target, CLAUDE_APP};
 use crate::{fsutil, validate};
@@ -83,6 +83,8 @@ pub struct Counts {
 pub struct Snapshot {
     pub library_dir: String,
     pub skills: Vec<SkillView>,
+    /// 사용자 카테고리 (순서대로)
+    pub categories: Vec<Category>,
     pub targets: Vec<TargetView>,
     pub counts: Counts,
     pub claude_app_url: &'static str,
@@ -193,6 +195,7 @@ pub fn build(lib: &Library, resolved: &[Resolved], man: &mut Manifest, env: &Env
     let snap = Snapshot {
         library_dir: lib.dir.to_string_lossy().into(),
         skills: views,
+        categories: lib.categories(),
         targets: tviews,
         counts,
         claude_app_url: targets::CLAUDE_APP_URL,
