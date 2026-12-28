@@ -318,7 +318,48 @@ pub async fn skill_meta(
     tags: Option<Vec<String>>,
     favorite: Option<bool>,
 ) -> Res<Snapshot> {
-    st.library().set_meta(&slug, tags, favorite)?;
+    st.with_ops(|ctx, _, _| ctx.lib.set_meta(&slug, tags, favorite))?;
+    Ok(emit_snapshot(&app))
+}
+
+/// 여러 스킬의 즐겨찾기를 한 번에 켜거나 꺼요.
+#[tauri::command]
+pub async fn skills_favorite(app: AppHandle, st: State<'_, AppState>, slugs: Vec<String>, favorite: bool) -> Res<Snapshot> {
+    st.with_ops(|ctx, _, _| ctx.lib.set_favorite(&slugs, favorite))?;
+    Ok(emit_snapshot(&app))
+}
+
+/// 여러 스킬을 한 카테고리로 옮겨요. `category`가 없으면 미분류로.
+#[tauri::command]
+pub async fn skills_category(app: AppHandle, st: State<'_, AppState>, slugs: Vec<String>, category: Option<String>) -> Res<Snapshot> {
+    st.with_ops(|ctx, _, _| ctx.lib.set_category(&slugs, category.as_deref()))?;
+    Ok(emit_snapshot(&app))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CategorySaved {
+    pub id: String,
+    pub snapshot: Snapshot,
+}
+
+/// 카테고리를 만들거나(`id` 없음) 이름·색을 바꿔요.
+#[tauri::command]
+pub async fn category_save(app: AppHandle, st: State<'_, AppState>, id: Option<String>, name: String, color: Option<String>) -> Res<CategorySaved> {
+    let id = st.with_ops(|ctx, _, _| ctx.lib.category_save(id.as_deref(), &name, color.as_deref()))?;
+    Ok(CategorySaved { id, snapshot: emit_snapshot(&app) })
+}
+
+/// 카테고리만 지워요. 안에 있던 스킬은 미분류가 돼요.
+#[tauri::command]
+pub async fn category_delete(app: AppHandle, st: State<'_, AppState>, id: String) -> Res<Snapshot> {
+    st.with_ops(|ctx, _, _| ctx.lib.category_delete(&id))?;
+    Ok(emit_snapshot(&app))
+}
+
+#[tauri::command]
+pub async fn category_reorder(app: AppHandle, st: State<'_, AppState>, ids: Vec<String>) -> Res<Snapshot> {
+    st.with_ops(|ctx, _, _| ctx.lib.category_reorder(&ids))?;
     Ok(emit_snapshot(&app))
 }
 

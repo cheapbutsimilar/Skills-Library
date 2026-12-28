@@ -86,7 +86,7 @@
 
   // ── 설정 ──
   let settings = {
-    v: 4, language: qsL || 'system',
+    v: 5, language: qsL || 'system',
     theme: { mode: 'dark', preset: 'ink', bg: '', text: '', accent: '', font: 'pretendard', zoom: 100 },
     libraryDir: '',
     targets: [
@@ -100,7 +100,7 @@
       { id: 'windsurf', name: 'Windsurf', agent: 'windsurf', path: '~/.codeium/windsurf/skills', enabled: !qs0.get('nowindsurf'), builtin: true },
     ],
     autoSync: true, autostart: false, autoUpdate: true, closeToTray: true,
-    hotkeyEnabled: true, hotkey: 'CommandOrControl+Alt+K', notifyExternal: true, sort: 'name', window: null,
+    hotkeyEnabled: true, hotkey: 'Shift+Alt+F', notifyExternal: true, sort: 'name', window: null,
     health: { descMaxChars: 1024, deadAfterDays: 30 },
   };
   const qs = new URLSearchParams(location.search);
@@ -240,6 +240,10 @@
   }
   const bytesOf = files => Object.values(files).reduce((a, s) => a + new Blob([s]).size, 0);
 
+  // 사용자 카테고리 (Rust core의 library/categories.rs와 같은 규칙). 순서는 배열 순서예요.
+  let categories = [];
+  const needCat = id => { const c = categories.find(x => x.id === id); if (!c) throw L('그 카테고리가 없어요', 'That category does not exist'); return c; };
+
   const ATTN = ['targetModified', 'conflict', 'foreign'];
   const isOn = id => settings.targets.some(t => t.id === id && t.enabled);
 
@@ -267,7 +271,7 @@
       installs['claude-app'] = ar == null ? 'notInstalled' : ar === lh ? 'synced' : 'libraryNewer';
       return {
         slug, name: p.name || slug, description: p.description, hash: lh, files: Object.keys(s.files).length,
-        bytes: bytesOf(s.files), updated: s.updated, issues, tags: s.tags, favorite: s.favorite, installs, drift,
+        bytes: bytesOf(s.files), updated: s.updated, issues, tags: s.tags, favorite: s.favorite, category: categories.some(c => c.id === s.category) ? s.category : null, installs, drift,
         security: secBrief(s),
       };
     });
@@ -286,7 +290,7 @@
       };
     });
     if (isOn('codex-legacy') && isOn('codex')) counts.legacySkills = Object.keys(copies['codex-legacy']).length;
-    return { libraryDir: settings.libraryDir || '/home/me/.local/share/com.cheapbutsimilar.skillslibrary/library', skills, targets, counts, claudeAppUrl: 'https://claude.ai/settings/capabilities', at: Date.now() };
+    return { libraryDir: settings.libraryDir || '/home/me/.local/share/com.cheapbutsimilar.skillslibrary/library', skills, categories: categories.map((c, order) => Object.assign({}, c, { order })), targets, counts, claudeAppUrl: 'https://claude.ai/settings/capabilities', at: Date.now() };
   }
 
   // ── 차이 비교 (Rust core의 diff.rs와 같은 모양, 작은 파일용 LCS) ──
@@ -487,19 +491,26 @@
       const uses30 = observable ? count(30) : null, uses90 = observable ? count(90) : null;
       const lastUsed = observable && days.length ? at - Math.min(...days) * DAY : null;
       const tooNew = created(s.slug) > at - cfg.deadAfterDays * DAY;
-      let verdict = 'dead', unmeasured = null;
-      if (!installed) verdict = 'notInstalled';
-      else if (!measured) { verdict = 'unmeasured'; unmeasured = 'noLogs'; }
-      else if (count(cfg.deadAfterDays) > 0) verdict = 'active';
-      else if (!measuredInstall) { verdict = 'unmeasured'; unmeasured = 'agentNotMeasured'; }
-      else if (shortLogs) { verdict = 'unmeasured'; unmeasured = 'shortLogs'; }
-      else if (tooNew) verdict = 'tooNew';
+      // 판단 근거 (Rust core의 health::judge와 같은 순서·같은 모양)
+      const why = (code, actual, limit) => ({ code, actual, limit });
+      const last = why('lastUsed', lastUsed ? Math.floor((at - lastUsed) / DAY) : null, cfg.deadAfterDays);
+      const uses = why('uses', count(cfg.deadAfterDays), cfg.deadAfterDays);
+      const inst = why('measuredInstalls', enabled.filter(t => t.agent === 'claude-code' && on(t.id)).length, 1);
+      const age = why('age', Math.floor((at - created(s.slug)) / DAY), cfg.deadAfterDays);
+      const logDays = why('logDays', coverageDays, 7);
+      let verdict = 'dead', unmeasured = null, reasons = [last, uses, inst, age, logDays];
+      if (!installed) { verdict = 'notInstalled'; reasons = [why('installs', 0, 1)]; }
+      else if (!measured) { verdict = 'unmeasured'; unmeasured = 'noLogs'; reasons = [logDays]; }
+      else if (count(cfg.deadAfterDays) > 0) { verdict = 'active'; reasons = [last, uses]; }
+      else if (!measuredInstall) { verdict = 'unmeasured'; unmeasured = 'agentNotMeasured'; reasons = [inst]; }
+      else if (shortLogs) { verdict = 'unmeasured'; unmeasured = 'shortLogs'; reasons = [logDays]; }
+      else if (tooNew) { verdict = 'tooNew'; reasons = [age]; }
       totals.libraryTokens += cost.tokens;
       if (installed) { totals.installedSkills++; totals.installedTokens += cost.tokens; }
       if (uses30 != null) { totals.uses30 += uses30; totals.uses90 += uses90; }
       if (verdict === 'dead') { totals.dead++; totals.deadTokens += cost.tokens; }
       if (suggestion) { totals.bloated++; totals.bloatTokens += suggestion.savesTokens; }
-      return { slug: s.slug, name: s.name, cost, bloated: !!suggestion, suggestion, installed, measuredInstall, uses30, uses90, lastUsed, verdict, unmeasured };
+      return { slug: s.slug, name: s.name, cost, bloated: !!suggestion, suggestion, installed, measuredInstall, uses30, uses90, lastUsed, verdict, unmeasured, reasons };
     });
     const targets = enabled.map(t => ({ id: t.id, name: t.name, agent: t.agent, skills: t.skills.length,
       tokens: t.skills.reduce((a, k) => a + skillCost(k.name, k.description).tokens, 0), measured: measured && t.agent === 'claude-code' }));
@@ -633,6 +644,27 @@
       if (favorite != null) s.favorite = favorite;
       return changed();
     },
+    skills_favorite: ({ slugs, favorite }) => { for (const x of slugs) if (lib[x]) lib[x].favorite = favorite; return changed(); },
+    skills_category: ({ slugs, category }) => {
+      if (category != null) needCat(category);
+      for (const x of slugs) if (lib[x]) lib[x].category = category;
+      return changed();
+    },
+    category_save: ({ id, name, color }) => {
+      name = [...name.trim().replace(/\s+/g, ' ')].slice(0, 24).join('');
+      if (!name) throw L('카테고리 이름을 적어 주세요', 'Enter a category name');
+      if (categories.some(c => c.id !== id && c.name.toLowerCase() === name.toLowerCase())) throw L(`'${name}' 카테고리가 이미 있어요`, `A category named '${name}' already exists`);
+      if (id) Object.assign(needCat(id), { name, color: color || undefined });
+      else { id = 'c' + (Date.now() + categories.length); categories.push({ id, name, color: color || undefined }); }
+      return { id, snapshot: changed() };
+    },
+    category_delete: ({ id }) => {
+      needCat(id);
+      categories = categories.filter(c => c.id !== id);
+      for (const s of Object.values(lib)) if (s.category === id) s.category = null;
+      return changed();
+    },
+    category_reorder: ({ ids }) => { const at = c => (ids.includes(c.id) ? ids.indexOf(c.id) : ids.length); categories.sort((a, b) => at(a) - at(b)); return changed(); },
     file_read: ({ slug, path }) => { const f = need(slug).files[path]; if (f == null) throw L('파일이 없어요', 'The file does not exist'); return f; },
     file_write: ({ slug, path, content }) => {
       if (path.includes('..') || path.startsWith('/')) throw L('파일 경로가 올바르지 않아요', 'The file path is not valid');

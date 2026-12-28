@@ -55,6 +55,12 @@
 .side-foot { border-top: 1px solid var(--line); padding: 12px 4px 2px; display: grid; gap: 10px; }
 .side-foot .mini { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--text-2); font-size: 12px; }
 .side-foot .hint { color: var(--text-3); font-size: 11px; display: grid; gap: 6px; }
+.side-foot .hint .hint-act {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%;
+  padding: 0; border: 0; background: none; color: inherit; font-size: inherit; cursor: pointer;
+}
+.side-foot .hint .hint-act:hover { color: var(--text); }
+.side-foot .hint .hint-act .ic { width: 13px; height: 13px; margin-right: 3px; }
 .side-foot .hint div { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 kbd {
   font-family: var(--mono); font-size: 10.5px; padding: 1px 5px; border-radius: 4px;
@@ -248,9 +254,8 @@ table.tbl { width: 100%; min-width: 300px; table-layout: fixed; border-collapse:
   padding: 16px 18px; cursor: pointer; text-align: left; color: inherit;
 }
 .skill:hover { border-color: var(--line-strong); background: var(--bg-hover); }
-.skill .top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.skill .top { display: flex; align-items: center; gap: 8px; min-width: 0; height: 20px; }
 .skill .nm { font-family: var(--mono); font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
-.skill .fav { color: var(--warn); }
 .skill .desc {
   color: var(--text-2); font-size: 12.5px; line-height: 1.55; min-height: 39px;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
@@ -555,16 +560,85 @@ body.mac .win-ctl { display: none; }
 .bk-row .seg button { height: 24px; padding: 0 9px; font-size: 12px; }
 .export-notes { max-height: 240px; overflow: auto; overflow-wrap: anywhere; }
 
+/* 카테고리 바 · 메뉴 · 끌기 */
+.cat-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: -6px 0 14px; padding: 2px 0; }
+.cat-bar .chip { position: relative; border-color: transparent; }
+.cat-bar .chip.on { border-color: var(--line-strong); background: var(--bg-hover); }
+.cat-bar .chip .n { color: var(--text-3); font-size: 11px; font-variant-numeric: tabular-nums; }
+.cat-bar .chip.add { color: var(--text-3); }
+.cat-bar .chip.add:hover { color: var(--text); }
+.cat-bar .chip.add .ic { width: 12px; height: 12px; }
+.cat-bar .chip.more { padding: 0 5px; }
+.cat-bar .chip.drop-on { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+.cat-bar .chip.ins-before::before, .cat-bar .chip.ins-after::after {
+  content: ''; position: absolute; top: 3px; bottom: 3px; width: 2px; border-radius: 2px; background: var(--accent);
+}
+.cat-bar .chip.ins-before::before { left: -4px; }
+.cat-bar .chip.ins-after::after { right: -4px; }
+/* 카드를 끄는 동안에는 아래로 스크롤돼 있어도 떨어뜨릴 곳이 보여야 해요 (sticky는 자리를 밀지 않아요) */
+.carrying, .carrying * { cursor: grabbing !important; }
+.carrying .cat-bar { position: sticky; top: 0; z-index: 11; background: var(--bg); }
+.drag-ghost {
+  position: fixed; left: -999px; top: 0; z-index: 45; pointer-events: none; max-width: 240px; padding: 5px 10px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px;
+  background: var(--tip-bg); color: var(--text); border: 1px solid var(--line-strong); border-radius: var(--r-ctl); box-shadow: var(--shadow);
+}
+.menu {
+  position: fixed; z-index: 48; min-width: 176px; max-width: 280px; max-height: min(360px, calc(100vh - 16px)); overflow: auto; padding: 5px;
+  background: var(--bg-raised); border: 1px solid var(--line-strong); border-radius: var(--r); box-shadow: var(--shadow); outline: 0;
+}
+.menu .mi {
+  display: flex; align-items: center; gap: 9px; width: 100%; height: 30px; padding: 0 9px; border: 0; border-radius: var(--r-sm);
+  background: none; color: var(--text); font-size: 12.5px; text-align: left; cursor: pointer;
+}
+.menu .mi:hover:not(:disabled), .menu .mi:focus { background: var(--bg-hover); outline: 0; }
+.menu .mi:disabled { color: var(--text-3); cursor: default; opacity: 0.6; }
+.menu .mi.danger { color: var(--crit); }
+.menu .mi .ic { width: 14px; height: 14px; }
+.menu .mi:not(.danger) .ic { color: var(--text-3); }
+.menu .mi .ck { width: 14px; height: 14px; flex: none; }
+.menu .mi .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.menu .mi .l { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu .sep { height: 1px; margin: 5px 4px; background: var(--line); }
+.menu .head { padding: 5px 9px 6px; color: var(--text-3); font-size: 11.5px; }
+.h1-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+.page-head .h1-line h1 { margin: 0; }
+.h1-line .chip .ic { width: 12px; height: 12px; color: var(--text-3); }
+.modal .colors { display: flex; gap: 8px; }
+.color { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 1px solid transparent; border-radius: 50%; background: none; cursor: pointer; }
+.color i { width: 16px; height: 16px; border-radius: 50%; }
+.color.none i { border: 1px dashed var(--text-3); }
+.color:hover { border-color: var(--line-strong); }
+.color.on { border-color: var(--text-2); }
+
+/* 사용 판정 근거 */
+.why { display: grid; gap: 8px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.why-h { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 12px; font-weight: 600; }
+.why table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.why th { padding: 0 0 5px; text-align: left; font-size: 11px; font-weight: 600; color: var(--text-3); }
+.why td { padding: 5px 0; border-top: 1px solid var(--line); vertical-align: top; line-height: 1.5; }
+.why th + th, .why td + td { width: 34%; padding-left: 12px; color: var(--text-3); }
+
 /* Library and trash selection */
 .pick-grid { padding: 10px 10px 56px; margin: -10px; user-select: none; }
 .pick-tile { position: relative; min-width: 0; display: grid; }
 .pick-tile .skill { width: 100%; }
-.pick-tile .top { padding-right: 26px; }
-.pick-check {
-  position: absolute; right: 12px; top: 12px; width: 19px; height: 19px;
-  margin: 0; accent-color: #7c6bff; cursor: pointer; opacity: 0;
+/* 별과 체크박스: 제목 줄(.top)과 같은 높이의 칸 하나에서 세로 가운데를 맞춰요.
+   안 보일 때도 자리를 차지하고 opacity만 바꿔서, 나타날 때 제목이 밀리지 않아요. */
+.pick-tile .top { padding-right: 30px; }
+.pick-tile:has(.card-acts .fav) .top { padding-right: 56px; }
+.card-acts {
+  position: absolute; right: 19px; top: 17px; height: 20px; line-height: 0;
+  display: inline-flex; align-items: center; gap: 6px;
 }
-.pick-tile:hover .pick-check, .pick-tile:focus-within .pick-check, .picking .pick-check { opacity: 1; }
+.card-acts .fav {
+  display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--r-sm);
+  background: none; color: var(--text-3); cursor: pointer; opacity: 0;
+}
+.card-acts .fav:hover { color: var(--text); }
+.card-acts .fav.on { color: var(--warn); opacity: 1; }
+.pick-check { width: 18px; height: 18px; margin: 0; accent-color: #7c6bff; cursor: pointer; opacity: 0; }
+.pick-tile:hover .card-acts > *, .pick-tile:has(:focus-visible) .card-acts > *, .picking .pick-check { opacity: 1; }
 .pick-tile.picked .skill { border-color: #7c6bff; box-shadow: 0 0 0 3px rgba(124,107,255,.24); }
 .pick-box {
   position: fixed; pointer-events: none; z-index: 10;

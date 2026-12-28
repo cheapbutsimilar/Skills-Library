@@ -2,7 +2,9 @@
 //! 태그·즐겨찾기 같은 부가 정보는 `<library>/.skills-library.json`에 둬서 폴더째 옮겨도 따라가요.
 //! 보관한 스킬은 `<library>/_archive/<slug>/`에 있어요 ([`crate::health::archive`]). 스킬 목록에는 나오지 않아요.
 
+mod categories;
 mod trash;
+pub use categories::Category;
 pub use trash::TrashEntry;
 
 use crate::atomic;
@@ -26,6 +28,9 @@ pub struct SkillMeta {
     pub tags: Vec<String>,
     pub favorite: bool,
     pub created: u64,
+    /// 사용자 카테고리 id. 없으면 미분류예요.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
 }
 
 /// 보관한 스킬의 기록. 복원할 때 태그·즐겨찾기와 설치 위치를 되돌리는 데 써요.
@@ -48,11 +53,14 @@ pub struct LibraryMeta {
     /// 보관한 스킬 (`_archive/<slug>`)
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub archived: BTreeMap<String, ArchivedMeta>,
+    /// 사용자 카테고리 (순서대로)
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub categories: Vec<Category>,
 }
 
 impl Default for LibraryMeta {
     fn default() -> Self {
-        LibraryMeta { v: 1, skills: BTreeMap::new(), archived: BTreeMap::new() }
+        LibraryMeta { v: 1, skills: BTreeMap::new(), archived: BTreeMap::new(), categories: Vec::new() }
     }
 }
 
@@ -71,6 +79,8 @@ pub struct LibSkill {
     pub issues: Vec<Issue>,
     pub tags: Vec<String>,
     pub favorite: bool,
+    /// 사용자 카테고리 id (없으면 미분류)
+    pub category: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -158,6 +168,7 @@ impl Library {
     pub(crate) fn update_meta(&self, f: impl FnOnce(&mut LibraryMeta)) -> Result<(), String> {
         let mut m = self.meta();
         f(&mut m);
+        m.drop_dangling_categories();
         self.save_meta(&m)
     }
 
@@ -180,7 +191,8 @@ impl Library {
     }
 
     pub fn list(&self) -> Vec<LibSkill> {
-        let meta = self.meta();
+        let mut meta = self.meta();
+        meta.drop_dangling_categories();
         self.slugs()
             .into_iter()
             .map(|slug| {
@@ -199,6 +211,7 @@ impl Library {
                     issues,
                     tags: m.tags,
                     favorite: m.favorite,
+                    category: m.category,
                     slug,
                 }
             })
@@ -338,7 +351,8 @@ impl Library {
         }
         let now = fsutil::now_ms();
         self.update_meta(|m| {
-            m.skills.entry(slug.clone()).or_insert(SkillMeta { created: now, ..Default::default() });
+            // 앱 밖에서 지워진 같은 이름의 스킬 기록이 남아 있어도 카테고리는 물려받지 않아요.
+            m.skills.entry(slug.clone()).or_insert(SkillMeta { created: now, ..Default::default() }).category = None;
         })?;
         Ok(slug)
     }

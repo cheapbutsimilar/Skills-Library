@@ -54,7 +54,7 @@
     return f;
   }
 
-  /** 키 이벤트 → Tauri 단축키 문자열 ("CommandOrControl+Alt+K").
+  /** 키 이벤트 → Tauri 단축키 문자열 ("Alt+Shift+F").
       macOS에서는 ⌘(Command)가 CommandOrControl이고, ⌃(Control)는 따로 "Control"로 적어요. */
   function accelFromEvent(e, platform) {
     const mods = [];
@@ -74,11 +74,24 @@
     return [...mods, key].join('+');
   }
 
+  /** 이 키 입력이 단축키 `accel`인지. 글자가 아니라 키 자리(e.code)로 봐서 한글 입력 중에도 맞아요. */
+  function accelMatches(e, accel, platform) {
+    const norm = a => (a || '').replace(/CmdOrCtrl/g, 'CommandOrControl').split('+').sort().join('+');
+    const got = accelFromEvent(e, platform);
+    return !!got && norm(got) === norm(accel);
+  }
+
+  /** 글자 키 비교. 한글 자판에서는 e.key가 'ㅜ'나 'Process'라서 그때만 키 자리(e.code)로 봐요. */
+  function letterKey(e, letter) {
+    const k = (e.key || '').toLowerCase();
+    return /^[a-z]$/.test(k) ? k === letter : e.code === 'Key' + letter.toUpperCase();
+  }
+
   const MAC_KEYS = { CommandOrControl: '⌘', CmdOrCtrl: '⌘', Command: '⌘', Cmd: '⌘', Super: '⌘', Control: '⌃', Ctrl: '⌃', Alt: '⌥', Option: '⌥', Shift: '⇧' };
   const PC_KEYS = { CommandOrControl: 'Ctrl', CmdOrCtrl: 'Ctrl', Control: 'Ctrl', Command: 'Win', Cmd: 'Win', Super: 'Win', Option: 'Alt' };
   const MAC_ORDER = ['⌃', '⌥', '⇧', '⌘'];
 
-  /** 보여줄 때는 짧게: "Ctrl+Alt+K", macOS는 기호를 붙여서 "⌥⌘K" (Apple 순서 ⌃⌥⇧⌘) */
+  /** 보여줄 때는 짧게: "Shift+Alt+F", macOS는 기호를 붙여서 "⌥⇧F" (Apple 순서 ⌃⌥⇧⌘) */
   function accelLabel(a, platform) {
     if (!a) return '';
     const parts = a.split('+');
@@ -92,5 +105,5 @@
     return platform === 'macos' ? '⌘' + key : 'Ctrl+' + key;
   }
 
-  window.SL_UTIL = { esc, bytes, compact, ago, clock, debounce, accelFromEvent, accelLabel, modKey };
+  window.SL_UTIL = { esc, bytes, compact, ago, clock, debounce, accelFromEvent, accelMatches, letterKey, accelLabel, modKey };
 })();

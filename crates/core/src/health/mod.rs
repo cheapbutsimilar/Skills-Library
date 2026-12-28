@@ -19,6 +19,8 @@
 //! 5. 기준 기간(`dead_after_days`, 기본 30일) 동안 0회 발동했어요.
 //! 6. 기준 기간보다 오래된 스킬이에요 (갓 만들었거나 갓 설치·수정한 스킬은 **아직 판단 안 함**).
 //!
+//! 판단은 [`judge`] 한 곳에서 하고, 왜 그렇게 봤는지를 실제 값·기준과 함께 [`Reason`] 목록으로 돌려줘요.
+//!
 //! 절약 가능 토큰 = 죽은 스킬들의 고정비 합 (추정).
 
 pub mod archive;
@@ -95,6 +97,98 @@ pub enum Unmeasured {
     ShortLogs,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ReasonCode {
+    /// 마지막 발동이 며칠 전인지. `actual`이 없으면 읽은 로그에 발동 기록이 없어요.
+    LastUsed,
+    /// 기준 기간 동안 발동한 횟수 (`limit`은 기준 기간, 일)
+    Uses,
+    /// 로그를 읽는 에이전트의 설치 위치 중 설치된 곳 수
+    MeasuredInstalls,
+    /// 라이브러리에 들어오거나 설치한 지 며칠 됐는지. `actual`이 없으면 시각을 몰라요 (오래된 것으로 봐요).
+    Age,
+    /// 남아 있는 로그가 며칠치인지. `actual`이 없으면 모르거나 로그가 없어요.
+    LogDays,
+    /// 켜진 설치 위치 중 설치된 곳 수
+    Installs,
+    /// 로그가 있는데 읽지 못했어요.
+    LogsUnreadable,
+}
+
+/// 판단 근거 하나: 무엇을 봤고, 실제 값이 얼마였고, 기준이 얼마였는지.
+/// 문장은 화면이 만들어요 (UI 언어를 바꿔도 리포트를 다시 만들 필요가 없게).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Reason {
+    pub code: ReasonCode,
+    pub actual: Option<u64>,
+    pub limit: Option<u64>,
+}
+
+impl Reason {
+    fn new(code: ReasonCode, actual: impl Into<Option<u64>>, limit: impl Into<Option<u64>>) -> Self {
+        Reason { code, actual: actual.into(), limit: limit.into() }
+    }
+}
+
+/// 스킬 하나를 판단하는 데 쓰는 사실들. 날짜는 모두 "지금부터 며칠 전"이에요.
+#[derive(Debug, Clone, Copy)]
+struct Facts {
+    /// 켜진 설치 위치 중 설치된 곳
+    installs: u64,
+    /// 그중 로그가 있는 에이전트의 설치 위치
+    measured_installs: u64,
+    logs: LogStatus,
+    log_days: Option<u32>,
+    /// 기준 기간 동안의 발동 횟수
+    uses: u32,
+    last_used_days: Option<u64>,
+    /// 이 스킬을 쓸 수 있게 된 지 며칠 (모르면 `None`)
+    age_days: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct Judgement {
+    verdict: Verdict,
+    unmeasured: Option<Unmeasured>,
+    reasons: Vec<Reason>,
+}
+
+/// 판정과 근거. 첫 근거가 가장 핵심이에요 (카드에는 그것만 보여줘요).
+fn judge(f: &Facts, dead_after_days: u32) -> Judgement {
+    use ReasonCode::*;
+    let limit = dead_after_days as u64;
+    let done = |verdict, unmeasured, reasons| Judgement { verdict, unmeasured, reasons };
+    let last = Reason::new(LastUsed, f.last_used_days, limit);
+    let uses = Reason::new(Uses, f.uses as u64, limit);
+    let log_days = Reason::new(LogDays, f.log_days.map(u64::from), MIN_COVERAGE_DAYS as u64);
+    let measured = Reason::new(MeasuredInstalls, f.measured_installs, 1);
+    let age = Reason::new(Age, f.age_days, limit);
+
+    if f.installs == 0 {
+        return done(Verdict::NotInstalled, None, vec![Reason::new(Installs, 0, 1)]);
+    }
+    match f.logs {
+        LogStatus::Unreadable => return done(Verdict::Unmeasured, Some(Unmeasured::Unreadable), vec![Reason::new(LogsUnreadable, None, None)]),
+        LogStatus::NoLogs => return done(Verdict::Unmeasured, Some(Unmeasured::NoLogs), vec![log_days]),
+        LogStatus::Available => {}
+    }
+    if f.uses > 0 {
+        return done(Verdict::Active, None, vec![last, uses]);
+    }
+    if f.measured_installs == 0 {
+        return done(Verdict::Unmeasured, Some(Unmeasured::AgentNotMeasured), vec![measured]);
+    }
+    if f.log_days.is_none_or(|d| d < MIN_COVERAGE_DAYS) {
+        return done(Verdict::Unmeasured, Some(Unmeasured::ShortLogs), vec![log_days]);
+    }
+    if f.age_days.is_some_and(|d| d < limit) {
+        return done(Verdict::TooNew, None, vec![age]);
+    }
+    done(Verdict::Dead, None, vec![last, uses, measured, age, log_days])
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SkillHealth {
@@ -116,6 +210,8 @@ pub struct SkillHealth {
     pub last_used: Option<u64>,
     pub verdict: Verdict,
     pub unmeasured: Option<Unmeasured>,
+    /// 왜 그렇게 판단했는지 (핵심 근거가 먼저)
+    pub reasons: Vec<Reason>,
 }
 
 /// 설치 위치 하나가 세션마다 싣는 고정비 (그 폴더에 실제로 있는 스킬 기준, 라이브러리에 없는 것 포함).
@@ -216,13 +312,15 @@ pub fn build(snap: &Snapshot, man: &Manifest, usage: &Usage, archived: Vec<Archi
         let cost = context_cost::skill_cost(&s.name, &s.description);
         let suggestion = context_cost::suggest(&s.description, cfg.desc_max_chars);
         let on = |id: &str| v.installs.get(id).is_some_and(|st| *st != Status::NotInstalled);
-        let installed = enabled.iter().any(|t| on(&t.id));
-        let on_agents = |agents: &[Agent]| enabled.iter().any(|t| agents.contains(&t.agent) && on(&t.id));
-        let measured_install = on_agents(&supported);
+        let installs = enabled.iter().filter(|t| on(&t.id)).count() as u64;
+        let installed = installs > 0;
+        let on_agents = |agents: &[Agent]| enabled.iter().filter(|t| agents.contains(&t.agent) && on(&t.id)).count() as u64;
+        let measured_install = on_agents(&supported) > 0;
+        let measured_installs = on_agents(&usage.agents);
 
         let names = [s.slug.as_str(), s.name.as_str()];
         // 로그를 읽는 에이전트에 설치돼 있지 않고 로그에 흔적도 없으면, 0회가 아니라 "알 수 없음"이에요.
-        let observable = measured && (on_agents(&usage.agents) || usage.count_since(&names, ago(lookback_days(cfg))) > 0);
+        let observable = measured && (measured_installs > 0 || usage.count_since(&names, ago(lookback_days(cfg))) > 0);
         let (uses30, uses90, last_used) = if observable {
             (Some(usage.count_since(&names, ago(WINDOW_SHORT_DAYS))), Some(usage.count_since(&names, ago(WINDOW_LONG_DAYS))), usage.last(&names))
         } else {
@@ -237,23 +335,17 @@ pub fn build(snap: &Snapshot, man: &Manifest, usage: &Usage, archived: Vec<Archi
             .min()
             .unwrap_or(0);
         let known_since = s.created.max(installed_at);
-        let too_new = known_since != 0 && known_since > ago(cfg.dead_after_days);
-
-        let (verdict, unmeasured) = if !installed {
-            (Verdict::NotInstalled, None)
-        } else if !measured {
-            (Verdict::Unmeasured, Some(if usage.status == LogStatus::Unreadable { Unmeasured::Unreadable } else { Unmeasured::NoLogs }))
-        } else if usage.count_since(&names, ago(cfg.dead_after_days)) > 0 {
-            (Verdict::Active, None)
-        } else if !on_agents(&usage.agents) {
-            (Verdict::Unmeasured, Some(Unmeasured::AgentNotMeasured))
-        } else if short_logs {
-            (Verdict::Unmeasured, Some(Unmeasured::ShortLogs))
-        } else if too_new {
-            (Verdict::TooNew, None)
-        } else {
-            (Verdict::Dead, None)
+        let days_ago = |at: u64| now.saturating_sub(at) / DAY_MS;
+        let facts = Facts {
+            installs,
+            measured_installs,
+            logs: usage.status,
+            log_days: coverage_days,
+            uses: usage.count_since(&names, ago(cfg.dead_after_days)),
+            last_used_days: last_used.map(days_ago),
+            age_days: (known_since != 0).then(|| days_ago(known_since)),
         };
+        let Judgement { verdict, unmeasured, reasons } = judge(&facts, cfg.dead_after_days);
 
         totals.library_tokens += cost.tokens;
         if installed {
@@ -287,6 +379,7 @@ pub fn build(snap: &Snapshot, man: &Manifest, usage: &Usage, archived: Vec<Archi
             last_used,
             verdict,
             unmeasured,
+            reasons,
         });
     }
 
@@ -522,6 +615,54 @@ mod tests {
         let r = w.report(&logs(vec![], 120), &Config { dead_after_days: 7, ..Config::default() });
         assert_eq!(by(&r, "idle").verdict, Verdict::Dead);
         assert_eq!(by(&r, "fresh").verdict, Verdict::TooNew);
+    }
+
+    #[test]
+    fn verdicts_carry_the_actual_value_and_the_limit() {
+        use ReasonCode::*;
+        let r = |code, actual: Option<u64>, limit: Option<u64>| Reason { code, actual, limit };
+        let mut w = world();
+        // 45일 전에 마지막으로 쓴 스킬: 30일 기준으로 죽었고, 근거에 실제 값과 기준이 같이 나와요.
+        let rep = w.report(&logs(vec![inv("idle", 45, "1")], 120), &Config::default());
+        assert_eq!(
+            by(&rep, "idle").reasons,
+            vec![
+                r(LastUsed, Some(45), Some(30)),
+                r(Uses, Some(0), Some(30)),
+                r(MeasuredInstalls, Some(1), Some(1)),
+                r(Age, Some(200), Some(30)),
+                r(LogDays, Some(120), Some(7)),
+            ]
+        );
+        // 읽은 로그에 기록이 없으면 며칠 전인지 지어내지 않아요.
+        assert_eq!(by(&rep, "used").verdict, Verdict::Dead);
+        assert_eq!(by(&rep, "used").reasons[0], r(LastUsed, None, Some(30)));
+        // 죽지 않은 판정에도 이유가 있어요.
+        assert_eq!(by(&rep, "loose").reasons, vec![r(Installs, Some(0), Some(1))]);
+        assert_eq!(by(&rep, "codex-only").reasons, vec![r(MeasuredInstalls, Some(0), Some(1))]);
+        let rep = w.report(&logs(vec![], 3), &Config::default());
+        assert_eq!(by(&rep, "idle").reasons, vec![r(LogDays, Some(3), Some(7))]);
+        let rep = w.report(&Usage::none(LogStatus::Unreadable), &Config::default());
+        assert_eq!(by(&rep, "idle").reasons, vec![r(LogsUnreadable, None, None)]);
+        let json = serde_json::to_value(&w.report(&logs(vec![], 120), &Config::default()).skills).unwrap();
+        let idle = json.as_array().unwrap().iter().find(|s| s["slug"] == "idle").unwrap();
+        assert_eq!(idle["reasons"][0], serde_json::json!({ "code": "lastUsed", "actual": null, "limit": 30 }));
+    }
+
+    #[test]
+    fn unknown_age_counts_as_old_and_the_boundary_day_is_dead() {
+        let f = Facts {
+            installs: 1,
+            measured_installs: 1,
+            logs: LogStatus::Available,
+            log_days: Some(120),
+            uses: 0,
+            last_used_days: None,
+            age_days: None,
+        };
+        assert_eq!(judge(&f, 30).verdict, Verdict::Dead);
+        assert_eq!(judge(&Facts { age_days: Some(29), ..f }, 30).verdict, Verdict::TooNew);
+        assert_eq!(judge(&Facts { age_days: Some(30), ..f }, 30).verdict, Verdict::Dead);
     }
 
     #[test]
