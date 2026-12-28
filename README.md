@@ -281,7 +281,7 @@ When a new version is available, the app shows its release notes before anything
 - **Install to all n** — a skill's **Install** tab counts the enabled locations that are missing it or out of date and installs it to all of them with one click.
   Every row flips from **Not installed** to **Up to date** and a toast names the agents that were installed to.
 - **One source, many agents** — the same skill lands in Claude Code (`~/.claude/skills`), Codex (`~/.agents/skills`), Gemini CLI, Grok Build, Antigravity, Cursor and Windsurf, and later edits flow to every copy through auto sync.
-- **Then check what it costs** — the **Skill health** page adds up the fixed context cost (est.) the installed skills take in every session, real invocations from Claude Code logs, dead skills and bloated descriptions — and archives what is not worth its tokens, with restore any time. Details in [Skill Health Report](#skill-health-report).
+- **Then check what it costs** — the **Skill health** page adds up the fixed context cost (est.) the installed skills take in every session, real invocations from Claude Code logs, unused skills and bloated descriptions — and archives what is not worth its tokens, with restore any time. Details in [Skill Health Report](#skill-health-report).
 
 **Install to all 7 — one click**
 
@@ -289,7 +289,7 @@ When a new version is available, the app shows its release notes before anything
 
 **Skill health report**
 
-<p align="center"><img src="docs/screenshots/health.png" width="860" alt="Skill health report with context cost, invocations, dead skills and trim suggestions" /></p>
+<p align="center"><img src="docs/screenshots/health.png" width="860" alt="Skill health report with context cost, invocations, unused skills and trim suggestions" /></p>
 
 ## Install locations
 
@@ -328,8 +328,8 @@ If your paths differ, use **Locations › Change path**. **Add project** lets yo
   If there are no logs, or they cannot be read, the count is shown as **not measured** — which is not the same as 0.
   Only Claude Code logs are read for now; a skill installed only in other agents is also *not measured*.
   Claude Code deletes old logs, so the 90-day number only covers what is still on disk (the page shows how many days that is).
-- **Dead skills** — installed in an enabled location, older than the window, and never invoked in it (30 days by default; 60 or 90 selectable). The badge tooltip and the skill page show why, with the actual value next to the threshold.
-  The overview shows the summary: context per session (est.) · invocations in the last 30 days · dead skills · tokens saved by archiving them.
+- **Unused skills** — installed in an enabled location, older than the window, and never invoked in it (30 days by default; 60 or 90 selectable). The badge tooltip and the skill page show why, with the actual value next to the threshold.
+  The overview shows the summary: context per session (est.) · invocations in the last 30 days · unused skills · tokens saved by archiving them.
 - **Archive in one click, restore any time** — archiving *moves* a skill to `_archive/<name>/` inside the library folder; nothing is deleted.
   Installed copies that this app installed and that were not edited since go to the trash; copies edited in place are left alone
   (and reported). **Restore** moves the skill back and reinstalls it where it was removed, without overwriting anything.

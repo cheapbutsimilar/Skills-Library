@@ -7,9 +7,10 @@
 //!
 //! 이 모듈은 위 조각들을 스냅샷과 합쳐서 화면에 보낼 [`HealthReport`]를 만들어요.
 //!
-//! # 죽은 스킬 판단 (보수적으로)
+//! # 오래 안 쓴 스킬 판단 (보수적으로)
 //!
-//! 스킬을 "죽었다"고 하려면 아래가 **모두** 맞아야 해요. 하나라도 아니면 죽었다고 하지 않아요.
+//! 아래가 **모두** 맞아야 해요. 코드에서는 `Dead`라고 부르지만, 화면에는 "오래 안 씀"으로 보여줘요.
+//! 안 쓰였다는 기록일 뿐 스킬에 문제가 있다는 뜻은 아니에요.
 //!
 //! 1. 켜진 설치 위치에 설치돼 있어요 (설치 안 된 스킬은 고정비가 없으니 대상이 아니에요).
 //! 2. 로그를 읽을 수 있어요. 없거나 못 읽으면 **측정 안 됨** — 0회와 달라요.
@@ -21,7 +22,7 @@
 //!
 //! 판단은 [`judge`] 한 곳에서 하고, 왜 그렇게 봤는지를 실제 값·기준과 함께 [`Reason`] 목록으로 돌려줘요.
 //!
-//! 절약 가능 토큰 = 죽은 스킬들의 고정비 합 (추정).
+//! 절약 가능 토큰 = 오래 안 쓴 스킬들의 고정비 합 (추정).
 
 pub mod archive;
 pub mod context_cost;
@@ -40,7 +41,7 @@ use transcripts::{LogStatus, Usage, DAY_MS};
 /// 발동 횟수를 세는 두 기간(일).
 pub const WINDOW_SHORT_DAYS: u32 = 30;
 pub const WINDOW_LONG_DAYS: u32 = 90;
-/// 남아 있는 로그가 이보다 짧으면 죽은 스킬을 판단하지 않아요.
+/// 남아 있는 로그가 이보다 짧으면 오래 안 쓴 스킬을 판단하지 않아요.
 pub const MIN_COVERAGE_DAYS: u32 = 7;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -48,7 +49,7 @@ pub const MIN_COVERAGE_DAYS: u32 = 7;
 pub struct Config {
     /// description이 이 글자 수를 넘으면 압축 후보
     pub desc_max_chars: usize,
-    /// 이 기간(일) 동안 0회면 죽은 스킬
+    /// 이 기간(일) 동안 0회면 오래 안 쓴 스킬
     pub dead_after_days: u32,
 }
 
@@ -240,7 +241,7 @@ pub struct Totals {
     pub uses30: Option<u32>,
     pub uses90: Option<u32>,
     pub dead: usize,
-    /// 죽은 스킬을 정리하면 아끼는 토큰
+    /// 오래 안 쓴 스킬을 정리하면 아끼는 토큰
     pub dead_tokens: u32,
     pub bloated: usize,
     /// 압축 제안대로 줄이면 아끼는 토큰
@@ -267,9 +268,9 @@ pub struct UsageInfo {
     pub earliest: Option<u64>,
     /// 남아 있는 로그가 며칠치인지
     pub coverage_days: Option<u32>,
-    /// 죽은 스킬을 실제로 판단한 기간 = min(기준 기간, 로그가 남아 있는 기간)
+    /// 오래 안 쓴 스킬을 실제로 판단한 기간 = min(기준 기간, 로그가 남아 있는 기간)
     pub effective_days: Option<u32>,
-    /// 로그가 너무 짧아서 죽은 스킬을 판단하지 않았어요.
+    /// 로그가 너무 짧아서 오래 안 쓴 스킬을 판단하지 않았어요.
     pub short_logs: bool,
 }
 
@@ -533,7 +534,7 @@ mod tests {
         let loose = by(&r, "loose");
         assert_eq!((loose.verdict, loose.installed), (Verdict::NotInstalled, false));
 
-        // 합계: 죽은 스킬 1개, 절약 = 그 스킬의 고정비.
+        // 합계: 오래 안 쓴 스킬 1개, 절약 = 그 스킬의 고정비.
         assert_eq!(r.totals.skills, 4);
         assert_eq!(r.totals.installed_skills, 3);
         assert_eq!((r.totals.uses30, r.totals.uses90), (Some(2), Some(3)));

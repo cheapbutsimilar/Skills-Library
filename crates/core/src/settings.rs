@@ -52,7 +52,7 @@ impl Default for Theme {
 pub struct Health {
     /// description이 이 글자 수를 넘으면 압축 후보로 봐요.
     pub desc_max_chars: u32,
-    /// 설치돼 있는데 이 기간(일) 동안 한 번도 발동하지 않으면 죽은 스킬로 봐요.
+    /// 설치돼 있는데 이 기간(일) 동안 한 번도 발동하지 않으면 오래 안 쓴 스킬로 봐요.
     pub dead_after_days: u32,
 }
 
